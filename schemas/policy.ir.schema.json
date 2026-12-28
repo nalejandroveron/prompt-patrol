@@ -1,0 +1,984 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Prompt Patrol Policy",
+  "description": "Canonical prompt-patrol Policy IR consumed by the Rust rule engine and authored via TS, JSON, or YAML.",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "description": "Optional JSON Schema URI for editor validation and autocomplete.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "AfterTool": {
+      "description": "Rules evaluated after a tool call finishes.",
+      "type": "array",
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/RuleIr"
+      }
+    },
+    "BeforeStop": {
+      "description": "Rules evaluated before the agent stops responding.",
+      "type": "array",
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/RuleIr"
+      }
+    },
+    "BeforeTool": {
+      "description": "Rules evaluated before a tool call executes.",
+      "type": "array",
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/RuleIr"
+      }
+    },
+    "PostInvocation": {
+      "description": "Rules evaluated after an agent turn finishes (Antigravity PostInvocation).",
+      "type": "array",
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/RuleIr"
+      }
+    },
+    "PreInvocation": {
+      "description": "Rules evaluated before each agent turn / prompt invocation.",
+      "type": "array",
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/RuleIr"
+      }
+    },
+    "SessionStart": {
+      "description": "Rules evaluated when an agent session starts.",
+      "type": "array",
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/RuleIr"
+      }
+    },
+    "onError": {
+      "description": "Error-handling behavior when a rule or predicate fails (`fail-closed` or `fail-open`).",
+      "$ref": "#/$defs/OnErrorPolicy",
+      "default": "fail-closed"
+    },
+    "stop": {
+      "description": "Retry guard configuration for `BeforeStop` continuation loops.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/StopConfig"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "version": {
+      "description": "Policy IR schema version (currently 1).",
+      "type": "integer",
+      "format": "uint32",
+      "default": 1,
+      "minimum": 0
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "ActionIr": {
+      "description": "Declarative action executed when a rule matches.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "type": {
+              "type": "string",
+              "const": "allow"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "reason": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "deny"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "reason"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "fallback": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/AskFallback"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "reason": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "ask"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "reason"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "reason": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "continue"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "reason"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "message": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "inject"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "message"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "message": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "warn"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "message"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "message": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "notify"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "message"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "log"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "path"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "find": {
+              "$ref": "#/$defs/TextMatcher"
+            },
+            "replace": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "replaceCommand"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "find",
+            "replace"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "file": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "find": {
+              "$ref": "#/$defs/TextMatcher"
+            },
+            "replace": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "findAndReplace"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "find",
+            "replace"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "argv": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "timeoutMs": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "default": null,
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "shell"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "argv"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "argv": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "timeoutMs": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "default": null,
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "exec"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "argv"
+          ]
+        }
+      ]
+    },
+    "AgentKind": {
+      "description": "Supported coding agents whose hooks prompt-patrol normalizes and routes.",
+      "type": "string",
+      "enum": [
+        "claude",
+        "codex",
+        "antigravity",
+        "opencode"
+      ]
+    },
+    "AskFallback": {
+      "description": "Fallback decision when an agent does not support interactive `ask` prompts (e.g. Codex, OpenCode).",
+      "type": "string",
+      "enum": [
+        "deny",
+        "warn",
+        "allow"
+      ]
+    },
+    "CriterionIr": {
+      "description": "Declarative predicate evaluated against a normalized hook event.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "always"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "criteria": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/CriterionIr"
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "and"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "criteria"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "criteria": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/CriterionIr"
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "or"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "criteria"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "criterion": {
+              "$ref": "#/$defs/CriterionIr"
+            },
+            "type": {
+              "type": "string",
+              "const": "not"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "criterion"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "command": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/TextMatcher"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "content": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/TextMatcher"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "path": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/PathMatcher"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "tools": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ToolRef"
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "ifTool"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "tools"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "matcher": {
+              "$ref": "#/$defs/TextMatcher"
+            },
+            "type": {
+              "type": "string",
+              "const": "ifGitBranch"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "matcher"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "addedLines": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/TextMatcher"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "files": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/PathMatcher"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "hasChanges": {
+              "type": [
+                "boolean",
+                "null"
+              ],
+              "default": null
+            },
+            "removedLines": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/TextMatcher"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "type": {
+              "type": "string",
+              "const": "ifGitDiff"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "agents": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/AgentKind"
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "ifAgent"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "agents"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "matcher": {
+              "$ref": "#/$defs/TextMatcher"
+            },
+            "type": {
+              "type": "string",
+              "const": "ifPrompt"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "matcher"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "firstOnly": {
+              "type": [
+                "boolean",
+                "null"
+              ],
+              "default": null
+            },
+            "num": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "default": null,
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "ifInvocation"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "argv": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "expectExitCode": {
+              "$ref": "#/$defs/ExitCodeExpectation",
+              "default": {
+                "kind": "zero"
+              }
+            },
+            "timeoutMs": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "default": null,
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "ifExec"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "argv"
+          ]
+        }
+      ]
+    },
+    "ExitCodeExpectation": {
+      "description": "Expected exit code for `ifExec` predicates.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "zero"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "nonZero"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "kind": {
+              "type": "string",
+              "const": "exact"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "code"
+          ]
+        }
+      ]
+    },
+    "OnErrorPolicy": {
+      "description": "Behavior when rule evaluation encounters an unexpected error.",
+      "type": "string",
+      "enum": [
+        "fail-closed",
+        "fail-open"
+      ]
+    },
+    "PathMatcher": {
+      "description": "Matches file paths against glob patterns or a regular expression.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "globs"
+            },
+            "patterns": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "patterns"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "flags": {
+              "type": "string",
+              "default": ""
+            },
+            "kind": {
+              "type": "string",
+              "const": "regex"
+            },
+            "pattern": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "pattern"
+          ]
+        }
+      ]
+    },
+    "RuleIr": {
+      "description": "A single policy rule binding a criterion predicate to an action.",
+      "type": "object",
+      "properties": {
+        "action": {
+          "description": "Action taken when `criterion` matches.",
+          "$ref": "#/$defs/ActionIr"
+        },
+        "criterion": {
+          "description": "Predicate that determines whether this rule matches the current hook event.",
+          "$ref": "#/$defs/CriterionIr"
+        },
+        "enabled": {
+          "description": "Whether this rule is active (defaults to `true`).",
+          "type": "boolean",
+          "default": true
+        },
+        "id": {
+          "description": "Unique identifier for this rule within its phase.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "criterion",
+        "action"
+      ]
+    },
+    "StopConfig": {
+      "description": "Retry cap configuration for `BeforeStop` stop-gate loops.",
+      "type": "object",
+      "properties": {
+        "maxRetries": {
+          "description": "Maximum number of consecutive stop blocks allowed before letting the agent stop.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "onMaxRetries": {
+          "description": "Optional action (such as `notify` or `log`) executed when `maxRetries` is reached.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ActionIr"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "maxRetries"
+      ]
+    },
+    "TextMatcher": {
+      "description": "Matches text against either a regular expression or a literal substring.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "flags": {
+              "type": "string",
+              "default": ""
+            },
+            "kind": {
+              "type": "string",
+              "const": "regex"
+            },
+            "pattern": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "pattern"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "literal"
+            },
+            "value": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "value"
+          ]
+        }
+      ]
+    },
+    "ToolRef": {
+      "description": "Canonical tool selector, MCP server/tool selector, or agent-specific raw tool name.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "shell"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "fileRead"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "fileWrite"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "fileEdit"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "any"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "mcp"
+            },
+            "server": {
+              "type": "string"
+            },
+            "tool": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "server"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "raw"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "name"
+          ]
+        }
+      ]
+    }
+  }
+}

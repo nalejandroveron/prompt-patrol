@@ -1,0 +1,18 @@
+{
+  "name": "prompt-patrol-workspace",
+  "private": true,
+  "workspaces": [
+    "packages/*"
+  ],
+  "devDependencies": {
+    "prompt-patrol": "workspace:*"
+  },
+  "scripts": {
+    "build:rs": "cargo build",
+    "build:ts": "bun run --cwd packages/prompt-patrol build",
+    "build": "bun run build:ts && bun run build:rs",
+    "test:rs": "cargo test",
+    "test:ts": "bun test packages/prompt-patrol",
+    "test": "bun run test:ts && bun run test:rs"
+  }
+}

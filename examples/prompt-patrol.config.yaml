@@ -1,0 +1,115 @@
+# yaml-language-server: $schema=../schemas/policy.ir.schema.json
+version: 1
+onError: fail-closed
+stop:
+  maxRetries: 2
+  onMaxRetries:
+    type: notify
+    message: Agent stopped after max retries — needs review
+
+SessionStart:
+  - id: session-guidelines
+    criterion:
+      type: always
+    action:
+      type: inject
+      message: Workspace policy is enforced by prompt-patrol.
+
+BeforeTool:
+  - id: no-destructive-shell
+    criterion:
+      type: ifTool
+      tools:
+        - kind: shell
+      command:
+        kind: regex
+        pattern: '\b(rm\s+-rf|git\s+push\s+(--force|-f)|git\s+reset\s+--hard|DROP\s+TABLE)\b'
+        flags: i
+    action:
+      type: deny
+      reason: Blocked destructive command.
+
+  - id: protect-secrets
+    criterion:
+      type: or
+      criteria:
+        - type: ifTool
+          tools:
+            - kind: fileRead
+            - kind: fileWrite
+            - kind: fileEdit
+          path:
+            kind: globs
+            patterns:
+              - '**/.env*'
+              - '**/*.pem'
+              - '**/*.key'
+              - '~/.ssh/**'
+        - type: ifTool
+          tools:
+            - kind: shell
+          command:
+            kind: regex
+            pattern: '\b(cat|less|head|tail|printenv)\b.*\.env\b'
+    action:
+      type: deny
+      reason: Access to secret files is restricted.
+
+  - id: enforce-pnpm
+    criterion:
+      type: ifTool
+      tools:
+        - kind: shell
+      command:
+        kind: regex
+        pattern: '^\s*(npm|yarn)\s+'
+    action:
+      type: replaceCommand
+      find:
+        kind: regex
+        pattern: '^\s*(npm|yarn)\s+'
+      replace: 'pnpm '
+
+  - id: confirm-migrations
+    criterion:
+      type: ifTool
+      tools:
+        - kind: shell
+      command:
+        kind: regex
+        pattern: '\b(prisma\s+migrate\s+deploy|drizzle-kit\s+push)\b'
+    action:
+      type: ask
+      reason: Database schema push requires explicit approval.
+
+AfterTool:
+  - id: scan-hardcoded-secrets
+    criterion:
+      type: ifTool
+      tools:
+        - kind: fileWrite
+        - kind: fileEdit
+      content:
+        kind: regex
+        pattern: '(AKIA[0-9A-Z]{16}|sk_live_[0-9a-zA-Z]{24,}|ghp_[0-9a-zA-Z]{36})'
+    action:
+      type: warn
+      message: Potential hardcoded secret detected in edited file. Remove it immediately.
+
+  - id: audit-log
+    criterion:
+      type: ifTool
+      tools:
+        - kind: any
+    action:
+      type: log
+      path: .prompt-patrol/audit.jsonl
+
+BeforeStop:
+  - id: notify-done
+    criterion:
+      type: ifGitDiff
+      hasChanges: true
+    action:
+      type: notify
+      message: Agent finished and all checks passed.

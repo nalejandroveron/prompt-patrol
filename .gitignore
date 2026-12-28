@@ -1,0 +1,17 @@
+# Rust
+/target
+Cargo.lock
+
+# Node / Bun / TS
+node_modules/
+packages/*/dist/
+*.tsbuildinfo
+
+# Prompt Patrol runtime artifacts
+**/.prompt-patrol/policy.ir.json
+**/.prompt-patrol/policy.ir.schema.json
+**/.prompt-patrol/state/
+**/.prompt-patrol/audit.jsonl
+
+# OS
+.DS_Store

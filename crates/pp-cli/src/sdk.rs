@@ -1,0 +1,94 @@
+use anyhow::{Context, Result};
+use std::collections::hash_map::DefaultHasher;
+use std::fs;
+use std::hash::{Hash, Hasher};
+use std::path::PathBuf;
+
+/// Embedded TypeScript SDK sources compiled straight from `packages/prompt-patrol`
+/// so the standalone `prompt-patrol` binary can compile `prompt-patrol.config.ts` in any
+/// workspace (Python, Rust, Go, etc.) without `node_modules`.
+const SDK_INDEX_TS: &str = include_str!("../../../packages/prompt-patrol/src/index.ts");
+const SDK_TYPES_TS: &str = include_str!("../../../packages/prompt-patrol/src/types.ts");
+const SDK_PACKAGE_JSON: &str = r#"{
+  "name": "prompt-patrol",
+  "type": "module",
+  "exports": {
+    ".": "./index.ts"
+  }
+}
+"#;
+
+#[derive(Debug, Clone)]
+pub struct MaterializedSdk {
+    /// Directory containing `prompt-patrol/` (used as fallback `NODE_PATH` for Bun).
+    pub node_path_dir: PathBuf,
+    /// Direct path to `prompt-patrol/index.ts` (used by Node `module.registerHooks`).
+    pub entry_file: PathBuf,
+    pub fingerprint: String,
+}
+
+fn sdk_fingerprint() -> String {
+    let mut hasher = DefaultHasher::new();
+    env!("CARGO_PKG_VERSION").hash(&mut hasher);
+    SDK_INDEX_TS.hash(&mut hasher);
+    SDK_TYPES_TS.hash(&mut hasher);
+    format!("v{}-{:016x}", env!("CARGO_PKG_VERSION"), hasher.finish())
+}
+
+fn sdk_base_dir() -> PathBuf {
+    if let Ok(override_dir) = std::env::var("PROMPT_PATROL_SDK_DIR") {
+        if !override_dir.trim().is_empty() {
+            return PathBuf::from(override_dir);
+        }
+    }
+    if let Some(cache) = dirs::cache_dir() {
+        return cache.join("prompt-patrol").join("sdk");
+    }
+    if let Some(home) = dirs::home_dir() {
+        return home.join(".prompt-patrol").join("sdk");
+    }
+    std::env::temp_dir().join("prompt-patrol-sdk")
+}
+
+/// Ensure the embedded TypeScript SDK files exist on disk under:
+///   `<sdk_base>/<fingerprint>/prompt-patrol/{package.json,index.ts,types.ts}`
+/// Intentionally outside any `node_modules/` path segment so Node 22.6+/24 native
+/// TypeScript type-stripping executes it directly without errors, while Bun resolves
+/// `import ... from 'prompt-patrol'` via `NODE_PATH=<sdk_base>/<fingerprint>`.
+pub fn ensure_materialized_sdk() -> Result<MaterializedSdk> {
+    let fingerprint = sdk_fingerprint();
+    let node_path_dir = sdk_base_dir().join(&fingerprint);
+    let pkg_dir = node_path_dir.join("prompt-patrol");
+    let entry_file = pkg_dir.join("index.ts");
+    let types_file = pkg_dir.join("types.ts");
+    let pkg_file = pkg_dir.join("package.json");
+
+    if entry_file.is_file() && types_file.is_file() && pkg_file.is_file() {
+        return Ok(MaterializedSdk {
+            node_path_dir,
+            entry_file,
+            fingerprint,
+        });
+    }
+
+    fs::create_dir_all(&pkg_dir)
+        .with_context(|| format!("failed to create embedded SDK dir {}", pkg_dir.display()))?;
+
+    write_atomic(&types_file, SDK_TYPES_TS)?;
+    write_atomic(&entry_file, SDK_INDEX_TS)?;
+    write_atomic(&pkg_file, SDK_PACKAGE_JSON)?;
+
+    Ok(MaterializedSdk {
+        node_path_dir,
+        entry_file,
+        fingerprint,
+    })
+}
+
+fn write_atomic(path: &PathBuf, content: &str) -> Result<()> {
+    let tmp = path.with_extension(format!("tmp.{}", std::process::id()));
+    fs::write(&tmp, content)
+        .with_context(|| format!("failed to write temporary SDK file {}", tmp.display()))?;
+    fs::rename(&tmp, path).with_context(|| format!("failed to place SDK file {}", path.display()))?;
+    Ok(())
+}

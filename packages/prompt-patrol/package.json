@@ -1,0 +1,26 @@
+{
+  "name": "prompt-patrol",
+  "version": "0.1.0",
+  "description": "TypeScript DSL and Policy IR compiler for Prompt Patrol cross-agent hooks",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "bun": "./src/index.ts",
+      "import": "./src/index.ts"
+    }
+  },
+  "files": [
+    "src",
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc --noEmit",
+    "test": "bun test"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.0"
+  }
+}
