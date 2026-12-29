@@ -4,17 +4,41 @@ This guide gets `prompt-patrol` running in your repository in under two minutes 
 
 ## Prerequisites
 
-- **Rust toolchain** (`cargo` 1.85+) to install the `prompt-patrol` binary.
-- **For TypeScript configs (`prompt-patrol.config.ts`):** either [Bun](https://bun.sh) or Node.js `>= 22.6` (Node 24 recommended). You do **not** need `node_modules` or `package.json` in your repo — `prompt-patrol` bundles its TypeScript helpers inside the binary.
-- **For Python configs (`prompt-patrol.config.py`):** `python3` (`>= 3.9`). You do **not** need `pip install` or a virtualenv — `prompt-patrol` bundles `prompt_patrol.py` inside the binary.
+- **No Rust toolchain required** — prebuilt binaries are available for macOS, Linux, and Windows via shell/PowerShell installers, Homebrew, Scoop, `.deb`/`.rpm`, npm, and PyPI (or build from source via `cargo install` / Nix).
+- **For TypeScript configs (`prompt-patrol.config.ts`):** either [Bun](https://bun.sh) or Node.js `>= 22.6` (Node 24 recommended). You do **not** need `node_modules` or `package.json` in your repo — `prompt-patrol` bundles its TypeScript helpers inside the binary (though installing `npm install -D prompt-patrol` gives you both `./node_modules/.bin/prompt-patrol` and IDE types automatically).
+- **For Python configs (`prompt-patrol.config.py`):** `python3` (`>= 3.9`). You do **not** need `pip install` or a virtualenv — `prompt-patrol` bundles `prompt_patrol.py` inside the binary (though `uv add --dev prompt-patrol` gives you both `.venv/bin/prompt-patrol` and IDE types automatically).
 - **For TOML / YAML / JSON configs (`prompt-patrol.config.{toml,yaml,json}`):** no JS or Python runtime needed at all.
 
 ## 1. Install the `prompt-patrol` Binary
 
-From a clone of this repository:
+Pick whichever method fits your OS or toolchain:
 
 ```bash
-cargo install --path crates/pp-cli
+# macOS & Linux (shell installer)
+curl -fsSL https://github.com/nalejandroveron/prompt-patrol/releases/latest/download/prompt-patrol-installer.sh | sh
+
+# macOS & Linux (Homebrew — self-hosted tap)
+brew tap nalejandroveron/prompt-patrol https://github.com/nalejandroveron/prompt-patrol
+brew install nalejandroveron/prompt-patrol/prompt-patrol
+
+# Windows (Scoop — self-hosted bucket)
+scoop bucket add prompt-patrol https://github.com/nalejandroveron/prompt-patrol
+scoop install prompt-patrol/prompt-patrol
+
+# Windows (PowerShell installer)
+irm https://github.com/nalejandroveron/prompt-patrol/releases/latest/download/prompt-patrol-installer.ps1 | iex
+
+# npm (global or project-local devDependency)
+npm install -g prompt-patrol          # or: npm install -D prompt-patrol
+
+# PyPI (global or project-local devDependency)
+uv tool install prompt-patrol         # or: uv add --dev prompt-patrol
+
+# crates.io
+cargo install prompt-patrol
+
+# Nix Flake
+nix profile install github:nalejandroveron/prompt-patrol
 ```
 
 Confirm it is on your `PATH`:
@@ -23,7 +47,7 @@ Confirm it is on your `PATH`:
 prompt-patrol --version
 ```
 
-> **Tip for GUI-launched agents (Antigravity, IDEs, Orca):** GUI apps sometimes spawn hooks with a minimal `PATH` (`/usr/bin:/bin`) that excludes `~/.cargo/bin`. Passing `--bin auto` to `init --install` or `install` writes the absolute path of the installed binary into the workspace hook files so GUI agents always find it.
+> **Tip for GUI-launched agents (Antigravity, IDEs, Orca):** GUI apps sometimes spawn hooks with a minimal `PATH` (`/usr/bin:/bin`) that excludes `~/.local/bin` or `~/.cargo/bin`. Passing `--bin auto` to `init --install` or `install` writes the absolute path of the installed binary into the workspace hook files so GUI agents always find it. For project-local installs, pass `--bin ./node_modules/.bin/prompt-patrol` or `--bin .venv/bin/prompt-patrol`.
 
 ## 2. Initialize a Workspace
 

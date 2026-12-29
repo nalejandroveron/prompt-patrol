@@ -46,9 +46,16 @@ irm https://github.com/nalejandroveron/prompt-patrol/releases/latest/download/pr
 
 **Package registries:**
 ```bash
-npx prompt-patrol --version          # npm (TS DSL + native CLI)
-uvx prompt-patrol --version          # PyPI (Python DSL + native CLI)
-cargo install prompt-patrol          # crates.io
+# npm (TS DSL + native CLI) — global or project-local (adds node_modules/.bin/prompt-patrol)
+npm install -g prompt-patrol
+npm install -D prompt-patrol
+
+# PyPI (Python DSL + native CLI) — global or project-local (adds .venv/bin/prompt-patrol)
+uv tool install prompt-patrol
+uv add --dev prompt-patrol
+
+# crates.io (native CLI)
+cargo install prompt-patrol
 ```
 
 ### 2. Initialize a workspace
