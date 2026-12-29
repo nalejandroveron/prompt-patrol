@@ -740,7 +740,7 @@ AfterTool:
     simTool.textContent = `${nativeTool} -> ${sc.canonicalTool}`;
     simHighlightLabel.textContent = sc.highlightLabel;
     simHighlightValue.textContent = sc.highlightValue;
-    simWireJson.textContent = JSON.stringify(wire, null, 2);
+    simWireJson.innerHTML = highlightCode(JSON.stringify(wire, null, 2), "json");
   }
 
   document.querySelectorAll("[data-sim-agent]").forEach((btn) => {
@@ -789,9 +789,10 @@ AfterTool:
   const formatCodeEl = document.getElementById("format-code");
   const formatFilenameEl = document.getElementById("format-filename");
   function renderFormat(fmt) {
-    const entry = FORMAT_CONFIGS[fmt] || FORMAT_CONFIGS.ts;
+    const lang = FORMAT_CONFIGS[fmt] ? fmt : "ts";
+    const entry = FORMAT_CONFIGS[lang];
     formatFilenameEl.textContent = entry.filename;
-    formatCodeEl.textContent = entry.code;
+    formatCodeEl.innerHTML = highlightCode(entry.code, lang);
   }
   document.querySelectorAll("[data-format]").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -821,7 +822,7 @@ AfterTool:
           <p class="recipe-desc">${escapeHtml(r.desc)}</p>
         </div>
         <div class="recipe-code-wrap">
-          <pre class="code-pre"><code>${escapeHtml(r.code)}</code></pre>
+          <pre class="code-pre"><code>${highlightCode(r.code, "ts")}</code></pre>
         </div>
       `;
       recipeGrid.appendChild(card);
@@ -850,7 +851,7 @@ AfterTool:
     ladderKicker.textContent = item.kicker;
     ladderTitle.textContent = item.title;
     ladderBody.textContent = item.body;
-    ladderCode.textContent = item.code;
+    ladderCode.innerHTML = highlightCode(item.code, level === 1 ? "md" : "ts");
     ladderVerify.innerHTML = item.checks
       .map(
         (line) =>
@@ -895,6 +896,212 @@ AfterTool:
       .replaceAll("<", "&lt;")
       .replaceAll(">", "&gt;")
       .replaceAll('"', "&quot;");
+  }
+
+  function tok(cls, text) {
+    return `<span class="tok-${cls}">${escapeHtml(text)}</span>`;
+  }
+
+  function scanTokens(code, regex, classify) {
+    let out = "";
+    let last = 0;
+    let match;
+    regex.lastIndex = 0;
+    while ((match = regex.exec(code)) !== null) {
+      if (match.index > last) {
+        out += escapeHtml(code.slice(last, match.index));
+      }
+      out += classify(match);
+      last = regex.lastIndex;
+    }
+    if (last < code.length) {
+      out += escapeHtml(code.slice(last));
+    }
+    return out;
+  }
+
+  function highlightTemplateString(raw, mode) {
+    const interpRe = mode === "py" ? /\{([^{}]+)\}/g : /\$\{([^}]+)\}/g;
+    let out = "";
+    let last = 0;
+    let match;
+    while ((match = interpRe.exec(raw)) !== null) {
+      if (match.index > last) {
+        out += tok("str", raw.slice(last, match.index));
+      }
+      const open = mode === "py" ? "{" : "${";
+      out += tok("kw", open) + (mode === "py" ? highlightPy(match[1]) : highlightTs(match[1])) + tok("kw", "}");
+      last = interpRe.lastIndex;
+    }
+    if (last < raw.length) {
+      out += tok("str", raw.slice(last));
+    }
+    return out;
+  }
+
+  function highlightJson(code) {
+    const re = /"(?:\\.|[^"\\])*"(?=\s*:)|"(?:\\.|[^"\\])*"|\b(?:true|false|null)\b|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|[{}[\],:]/g;
+    return scanTokens(code, re, (m) => {
+      const s = m[0];
+      if (s[0] === '"') {
+        const nextIdx = m.index + s.length;
+        const isKey = /^\s*:/.test(code.slice(nextIdx));
+        return tok(isKey ? "prop" : "str", s);
+      }
+      if (s === "true" || s === "false" || s === "null") return tok("kw", s);
+      if (/^[{}[\],:]$/.test(s)) return tok("punct", s);
+      return tok("num", s);
+    });
+  }
+
+  function highlightTs(code) {
+    const re = /\/\/[^\n]*|`(?:\\.|[^`\\])*`|'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|\/(?:\\.|[^/\\\n])+\/[gimsuy]*|\b(?:import|from|export|default|const|let|var|return|true|false|null|undefined|and|or|not)\b|\b(?:BeforeTool|AfterTool|BeforeStop|PreInvocation|SessionStart|PostInvocation|Tools|Actions|Context)\b|\b\d+(?:\.\d+)?\b|\b[A-Za-z_$][\w$]*(?=\s*:)|\b(?:Rule|IfTool|IfGitBranch|IfGitDiff|IfExec|IfInvocation|rules|sh)\b|\b[A-Za-z_$][\w$]*(?=\s*\()|[{}()[\],.:]/g;
+    return scanTokens(code, re, (m) => {
+      const s = m[0];
+      if (s.startsWith("//")) return tok("comment", s);
+      if (s.startsWith("`")) return highlightTemplateString(s, "ts");
+      if (s[0] === "'" || s[0] === '"') return tok("str", s);
+      if (s[0] === "/") return tok("regex", s);
+      if (/^(?:import|from|export|default|const|let|var|return|true|false|null|undefined|and|or|not)$/.test(s)) return tok("kw", s);
+      if (/^(?:BeforeTool|AfterTool|BeforeStop|PreInvocation|SessionStart|PostInvocation|Tools|Actions|Context)$/.test(s)) return tok("type", s);
+      if (/^\d/.test(s)) return tok("num", s);
+      if (/^[{}()[\],.:]$/.test(s)) return tok("punct", s);
+      const after = code.slice(m.index + s.length);
+      if (/^\s*:/.test(after)) return tok("prop", s);
+      return tok("fn", s);
+    });
+  }
+
+  function highlightPy(code) {
+    const re = /#[^\n]*|\b[rfbRFB]?"(?:\\.|[^"\\])*"|\b[rfbRFB]?'(?:\\.|[^'\\])*'|\b(?:import|from|def|return|True|False|None|and_|or_|not_)\b|\b(?:BeforeTool|AfterTool|BeforeStop|PreInvocation|SessionStart|PostInvocation|Tools|Actions|Context)\b|\b\d+(?:\.\d+)?\b|\b[A-Za-z_]\w*(?=\s*=)|\b[A-Za-z_]\w*(?=\s*\()|[{}()[\],.:=]/g;
+    return scanTokens(code, re, (m) => {
+      const s = m[0];
+      if (s.startsWith("#")) return tok("comment", s);
+      if (/^[fF]["']/.test(s)) return tok("kw", s[0]) + highlightTemplateString(s.slice(1), "py");
+      if (/^[rR]["']/.test(s)) return tok("kw", s[0]) + tok("regex", s.slice(1));
+      if (s[0] === "'" || s[0] === '"') return tok("str", s);
+      if (/^(?:import|from|def|return|True|False|None|and_|or_|not_)$/.test(s)) return tok("kw", s);
+      if (/^(?:BeforeTool|AfterTool|BeforeStop|PreInvocation|SessionStart|PostInvocation|Tools|Actions|Context)$/.test(s)) return tok("type", s);
+      if (/^\d/.test(s)) return tok("num", s);
+      if (/^[{}()[\],.:=]$/.test(s)) return tok("punct", s);
+      const after = code.slice(m.index + s.length);
+      if (/^\s*=/.test(after)) return tok("prop", s);
+      return tok("fn", s);
+    });
+  }
+
+  function highlightTomlValue(val) {
+    const re = /'(?:[^']*)'|"(?:\\.|[^"\\])*"|\b(?:true|false)\b|\b\d+(?:\.\d+)?\b|\b[A-Za-z_][\w-]*(?=\s*=)|[{}[\],=]/g;
+    return scanTokens(val, re, (m) => {
+      const s = m[0];
+      if (s[0] === "'" || s[0] === '"') {
+        if (s.includes("${{")) {
+          return s.replace(/\$\{\{[^}]+\}\}/g, (tpl) => `\u0000${tpl}\u0000`)
+            .split("\u0000")
+            .map((part) => (part.startsWith("${{") ? tok("kw", part) : tok("str", part)))
+            .join("");
+        }
+        return tok("str", s);
+      }
+      if (s === "true" || s === "false") return tok("kw", s);
+      if (/^\d/.test(s)) return tok("num", s);
+      if (/^[{}[\],=]$/.test(s)) return tok("punct", s);
+      return tok("prop", s);
+    });
+  }
+
+  function highlightToml(code) {
+    return code
+      .split("\n")
+      .map((line) => {
+        if (/^\s*#/.test(line)) return tok("comment", line);
+        const sec = line.match(/^(\s*)(\[\[?)([^\]]+)(\]\]?)(.*)$/);
+        if (sec) {
+          return (
+            escapeHtml(sec[1]) +
+            tok("punct", sec[2]) +
+            tok("type", sec[3]) +
+            tok("punct", sec[4]) +
+            escapeHtml(sec[5])
+          );
+        }
+        const kv = line.match(/^(\s*)([A-Za-z_][\w-]*)(\s*=\s*)(.*)$/);
+        if (kv) {
+          return escapeHtml(kv[1]) + tok("prop", kv[2]) + tok("punct", kv[3]) + highlightTomlValue(kv[4]);
+        }
+        return escapeHtml(line);
+      })
+      .join("\n");
+  }
+
+  function highlightYamlInline(val) {
+    const re = /'(?:[^']*)'|"(?:\\.|[^"\\])*"|\b(?:true|false|null)\b|\b\d+(?:\.\d+)?\b|\b[A-Za-z_][\w-]*(?=\s*:)|[{}[\],:]|[^\s{}[\],:'"]+/g;
+    return scanTokens(val, re, (m) => {
+      const s = m[0];
+      if (s[0] === "'" || s[0] === '"') return tok("str", s);
+      if (s === "true" || s === "false" || s === "null") return tok("kw", s);
+      if (/^\d+(?:\.\d+)?$/.test(s)) return tok("num", s);
+      if (/^[{}[\],:]$/.test(s)) return tok("punct", s);
+      const after = val.slice(m.index + s.length);
+      if (/^\s*:/.test(after)) return tok("prop", s);
+      return tok("str", s);
+    });
+  }
+
+  function highlightYaml(code) {
+    return code
+      .split("\n")
+      .map((line) => {
+        if (/^\s*#/.test(line)) return tok("comment", line);
+        const kv = line.match(/^(\s*)(-\s+)?([A-Za-z_][\w-]*)(:)(.*)$/);
+        if (kv) {
+          const indent = escapeHtml(kv[1]);
+          const dash = kv[2] ? tok("punct", kv[2]) : "";
+          const key = /^(?:BeforeTool|AfterTool|BeforeStop|PreInvocation|SessionStart|PostInvocation)$/.test(kv[3])
+            ? tok("type", kv[3])
+            : tok("prop", kv[3]);
+          const colon = tok("punct", kv[4]);
+          const rest = kv[5];
+          if (!rest.trim()) return indent + dash + key + colon;
+          const leadSpace = rest.match(/^\s*/)[0];
+          const trimmed = rest.slice(leadSpace.length);
+          let valHtml;
+          if (/^[{[]/.test(trimmed) || /^['"]/.test(trimmed)) {
+            valHtml = highlightYamlInline(trimmed);
+          } else if (/^(?:true|false|null)$/.test(trimmed)) {
+            valHtml = tok("kw", trimmed);
+          } else if (/^\d+(?:\.\d+)?$/.test(trimmed)) {
+            valHtml = tok("num", trimmed);
+          } else {
+            valHtml = tok("str", trimmed);
+          }
+          return indent + dash + key + colon + escapeHtml(leadSpace) + valHtml;
+        }
+        return escapeHtml(line);
+      })
+      .join("\n");
+  }
+
+  function highlightMd(code) {
+    return code
+      .split("\n")
+      .map((line) => {
+        if (/^#+\s/.test(line)) return tok("type", line);
+        const bullet = line.match(/^(\s*-\s+)(.*)$/);
+        if (bullet) return tok("kw", bullet[1]) + escapeHtml(bullet[2]);
+        return escapeHtml(line);
+      })
+      .join("\n");
+  }
+
+  function highlightCode(code, lang) {
+    if (lang === "json") return highlightJson(code);
+    if (lang === "ts") return highlightTs(code);
+    if (lang === "py") return highlightPy(code);
+    if (lang === "toml") return highlightToml(code);
+    if (lang === "yaml") return highlightYaml(code);
+    if (lang === "md") return highlightMd(code);
+    return escapeHtml(code);
   }
 
   // Initial renders

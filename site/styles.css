@@ -35,6 +35,16 @@
   --code-text: #f4f4f5;
   --code-muted: #a1a1aa;
 
+  --tok-comment: #8b8b96;
+  --tok-kw: #c084fc;
+  --tok-fn: #38bdf8;
+  --tok-type: #fbbf24;
+  --tok-prop: #93c5fd;
+  --tok-str: #34d399;
+  --tok-regex: #fb7185;
+  --tok-num: #fdba74;
+  --tok-punct: #a1a1aa;
+
   --radius-outer: 14px;
   --radius-inner: 10px;
   --radius-control: 8px;
@@ -1291,4 +1301,42 @@ a {
   margin: 0;
   font-size: 0.875rem;
   color: var(--text-subtle);
+}
+
+/* Syntax highlighting tokens */
+.tok-comment {
+  color: var(--tok-comment);
+  font-style: italic;
+}
+
+.tok-kw {
+  color: var(--tok-kw);
+}
+
+.tok-fn {
+  color: var(--tok-fn);
+}
+
+.tok-type {
+  color: var(--tok-type);
+}
+
+.tok-prop {
+  color: var(--tok-prop);
+}
+
+.tok-str {
+  color: var(--tok-str);
+}
+
+.tok-regex {
+  color: var(--tok-regex);
+}
+
+.tok-num {
+  color: var(--tok-num);
+}
+
+.tok-punct {
+  color: var(--tok-punct);
 }
