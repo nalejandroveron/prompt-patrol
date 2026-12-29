@@ -44,7 +44,7 @@ irm https://github.com/nalejandroveron/prompt-patrol/releases/latest/download/pr
 - Download `.deb` (`amd64`/`arm64`) or `.rpm` (`x86_64`/`aarch64`) directly from [GitHub Releases](https://github.com/nalejandroveron/prompt-patrol/releases/latest).
 - Nix Flake: `nix run github:nalejandroveron/prompt-patrol` (or `nix profile install github:nalejandroveron/prompt-patrol`).
 
-**Package registries (once published):**
+**Package registries:**
 ```bash
 npx prompt-patrol --version          # npm (TS DSL + native CLI)
 uvx prompt-patrol --version          # PyPI (Python DSL + native CLI)
