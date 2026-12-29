@@ -52,12 +52,15 @@ case "$OS" in
 esac
 
 if [ "$VERSION" = "latest" ]; then
-  API_URL="https://api.github.com/repos/${REPO}/releases/latest"
-  TAG="$(curl -fsSL "$API_URL" | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"
-  if [ -z "$TAG" ]; then
-    echo "error: could not determine latest release tag from ${API_URL}" >&2
-    exit 1
-  fi
+  LATEST_URL="$(curl -fsSL -o /dev/null -w '%{url_effective}' "https://github.com/${REPO}/releases/latest")"
+  TAG="${LATEST_URL##*/}"
+  case "$TAG" in
+    v*) ;;
+    *)
+      echo "error: could not determine latest release tag from https://github.com/${REPO}/releases/latest" >&2
+      exit 1
+      ;;
+  esac
 else
   case "$VERSION" in
     v*) TAG="$VERSION" ;;

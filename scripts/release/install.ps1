@@ -11,8 +11,17 @@ $Version = if ($env:PROMPT_PATROL_VERSION) { $env:PROMPT_PATROL_VERSION } else {
 $Target = "x86_64-pc-windows-msvc"
 
 if ($Version -eq "latest") {
-  $Release = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases/latest"
-  $Tag = $Release.tag_name
+  $LatestUrl = "https://github.com/$Repo/releases/latest"
+  $HeadResp = Invoke-WebRequest -Uri $LatestUrl -UseBasicParsing -Method Head
+  $FinalUri = if ($HeadResp.BaseResponse.ResponseUri) {
+    $HeadResp.BaseResponse.ResponseUri.AbsoluteUri
+  } else {
+    $HeadResp.BaseResponse.RequestMessage.RequestUri.AbsoluteUri
+  }
+  if (-not $FinalUri -or -not ($FinalUri -match '/tag/([^/]+)$')) {
+    throw "Could not determine latest release tag from $LatestUrl"
+  }
+  $Tag = $Matches[1]
 } else {
   $Tag = if ($Version.StartsWith("v")) { $Version } else { "v$Version" }
 }
