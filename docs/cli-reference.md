@@ -148,4 +148,4 @@ On each invocation, `prompt-patrol` reads the cached `.prompt-patrol/policy.ir.j
 | :--- | :--- |
 | `PROMPT_PATROL_RUNTIME` | Pin the TS config compiler runtime (`bun` or `node`) |
 | `PROMPT_PATROL_SDK_DIR` | Override where the embedded TypeScript SDK is materialized |
-| `PROMPT_PATROL_NO_NOTIFY` | When set (any value), suppresses OS desktop notifications (`osascript` / `notify-send`) |
+| `PROMPT_PATROL_NO_NOTIFY` | When set (any value), suppresses OS desktop notifications (`osascript` / `notify-send` / Windows Toast) |

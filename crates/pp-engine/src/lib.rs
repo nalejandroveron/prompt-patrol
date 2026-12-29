@@ -381,18 +381,56 @@ fn send_os_notification(message: &str) {
     if std::env::var_os("PROMPT_PATROL_NO_NOTIFY").is_some() {
         return;
     }
+    use std::process::{Command, Stdio};
+
     #[cfg(target_os = "macos")]
     {
         let escaped = message.replace('\\', "\\\\").replace('"', "\\\"");
         let script = format!("display notification \"{escaped}\" with title \"Prompt Patrol\"");
-        let _ = std::process::Command::new("osascript")
+        let _ = Command::new("osascript")
             .args(["-e", &script])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
             .spawn();
     }
     #[cfg(target_os = "linux")]
     {
-        let _ = std::process::Command::new("notify-send")
+        let _ = Command::new("notify-send")
             .args(["Prompt Patrol", message])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn();
+    }
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        // Pass message via environment variable (no PowerShell interpolation) and XML-escape it.
+        const PS_NOTIFY_SCRIPT: &str = "\
+[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null; \
+[Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null; \
+$msg = [System.Security.SecurityElement]::Escape($env:PP_NOTIFY_MSG); \
+$xml = [Windows.Data.Xml.Dom.XmlDocument]::new(); \
+$xml.LoadXml(\"<toast><visual><binding template='ToastText02'><text id='1'>Prompt Patrol</text><text id='2'>$msg</text></binding></visual></toast>\"); \
+$toast = [Windows.UI.Notifications.ToastNotification]::new($xml); \
+$appId = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe'; \
+[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($appId).Show($toast)";
+        let _ = Command::new("powershell.exe")
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-WindowStyle",
+                "Hidden",
+                "-Command",
+                PS_NOTIFY_SCRIPT,
+            ])
+            .env("PP_NOTIFY_MSG", message)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .creation_flags(CREATE_NO_WINDOW)
             .spawn();
     }
 }

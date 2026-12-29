@@ -37,7 +37,7 @@
 ### Stop Loop Cap (`stop`)
 - `maxRetries` defaults to `5` even if `stop` is omitted, preventing infinite stop-hook loops.
 - When the cap is reached, `prompt-patrol` resets the session retry counter, prints a warning to `stderr` (or runs `onMaxRetries` if configured), and allows the agent to stop.
-- You can optionally enable OS desktop notifications (`osascript` on macOS, `notify-send` on Linux) by configuring `onMaxRetries` with `{ "type": "notify", "message": "..." }` (or using a `notify` action in any rule).
+- You can optionally enable OS desktop notifications (`osascript` on macOS, `notify-send` on Linux, PowerShell Toast on Windows) by configuring `onMaxRetries` with `{ "type": "notify", "message": "..." }` (or using a `notify` action in any rule).
 
 ```json
 {
@@ -227,7 +227,7 @@ Runs an external predicate command (default timeout: `30000` ms) and stores comb
 | `{ "type": "continue", "reason": "..." }` | Blocks stopping in `BeforeStop` (or forces continuation in `PostInvocation`) and feeds `reason` back to the agent. |
 | `{ "type": "inject", "message": "..." }` | Injects context/instructions into the conversation (`SessionStart`, `PreInvocation`, `PostInvocation`). |
 | `{ "type": "warn", "message": "..." }` | Surfaces a non-blocking warning back to the agent (`AfterTool`). |
-| `{ "type": "notify", "message": "..." }` | Sends an OS desktop notification (`osascript` on macOS, `notify-send` on Linux). Opt-in; disabled when `PROMPT_PATROL_NO_NOTIFY=1`. |
+| `{ "type": "notify", "message": "..." }` | Sends an OS desktop notification (`osascript` on macOS, `notify-send` on Linux, PowerShell Toast on Windows). Opt-in; disabled when `PROMPT_PATROL_NO_NOTIFY=1`. |
 | `{ "type": "log", "path": ".prompt-patrol/audit.jsonl" }` | Appends a structured JSONL audit record (timestamp, ruleId, agent, phase, sessionId, cwd, tool, command, paths, prompt). |
 | `{ "type": "replaceCommand", "find": { ... }, "replace": "pnpm " }` | Rewrites `event.command` in `BeforeTool` and continues evaluating subsequent rules against the rewritten command. Respects `"flags": "g"`. |
 | `{ "type": "findAndReplace", "file": "${{pp:file_path}}", "find": { ... }, "replace": "apiFetch(" }` | Modifies `file` (optional, defaults to `${{pp:file_path}}`) on disk in `AfterTool`. Respects `"flags": "g"`. |

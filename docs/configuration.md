@@ -60,7 +60,7 @@ export default rules({
 ### Stop Loop Cap (`stop`)
 - `maxRetries` defaults to `5` even if `stop` is omitted, preventing infinite stop-hook loops.
 - When the cap is reached, `prompt-patrol` resets the session retry counter, prints a warning to `stderr` (or runs `onMaxRetries` if configured), and allows the agent to stop.
-- You can optionally enable OS desktop notifications (`osascript` on macOS, `notify-send` on Linux) by configuring `onMaxRetries: Actions.Notify(...)` (or using `Actions.Notify(...)` in any rule).
+- You can optionally enable OS desktop notifications (`osascript` on macOS, `notify-send` on Linux, PowerShell Toast on Windows) by configuring `onMaxRetries: Actions.Notify(...)` (or using `Actions.Notify(...)` in any rule).
 
 ---
 
@@ -135,7 +135,7 @@ Runs an external predicate command (default timeout: `30000` ms) and stores comb
 | `Actions.Continue(reason)` | Blocks stopping in `BeforeStop` (or forces continuation in `PostInvocation`) and feeds `reason` back to the agent. |
 | `Actions.Inject(message)` | Injects context/instructions into the conversation (`SessionStart`, `PreInvocation`, `PostInvocation`). |
 | `Actions.Warn(message)` | Surfaces a non-blocking warning back to the agent (`AfterTool`: `additionalContext` on Claude/Codex, `overwriteResult` append on Antigravity, appended output on OpenCode). |
-| `Actions.Notify(message)` | Sends an OS desktop notification (`osascript` on macOS, `notify-send` on Linux). Opt-in; disabled when `PROMPT_PATROL_NO_NOTIFY=1`. |
+| `Actions.Notify(message)` | Sends an OS desktop notification (`osascript` on macOS, `notify-send` on Linux, PowerShell Toast on Windows). Opt-in; disabled when `PROMPT_PATROL_NO_NOTIFY=1`. |
 | `Actions.Log(path)` | Appends a structured JSONL audit record (timestamp, ruleId, agent, phase, sessionId, cwd, tool, command, paths, prompt). |
 | `Actions.ReplaceCommand({ find, replace })` | Rewrites `event.command` in `BeforeTool` and continues evaluating subsequent rules against the rewritten command. Respects `/g` flag. |
 | `Actions.FindAndReplace({ file?, find, replace })` | Modifies `file` (defaults to `Context.FilePath`) on disk in `AfterTool`. Respects `/g` flag. |
