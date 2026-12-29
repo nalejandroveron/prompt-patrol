@@ -129,13 +129,33 @@ Rule({
     action: Actions.Continue(`Typecheck failed. Fix these errors before finishing:\n${Context.LastExecOutput}`),
   })
   ```
-- Use **`Actions.Exec`** when your script wants to inspect the full event JSON on `stdin` and return a dynamic decision (`allow`, `deny`, `ask`, `continue`, or `updatedCommand`) on `stdout`:
+- Use **`Actions.Exec`** when your script wants to inspect the full event JSON on `stdin` and return a dynamic decision (`allow`, `deny`, `ask`, `continue`, or `updatedCommand`) on `stdout` (see the full [script protocol](./configuration.md#actionsexec-script-protocol)):
   ```ts
   Rule({
     id: 'custom-sql-guard',
     criterion: IfTool({ tool: Tools.Shell, command: /\b(psql|mysql|sqlite3)\b/ }),
     action: Actions.Exec(['python3', './scripts/sql-policy.py'], { timeoutMs: 3000 }),
   })
+  ```
+  Example `./scripts/sql-policy.py`:
+  ```python
+  import json, re, sys
+
+  event = json.load(sys.stdin)
+  cmd = event.get("command") or ""
+
+  if re.search(r"\b(DROP|TRUNCATE)\s+TABLE\b", cmd, re.I):
+      print(json.dumps({
+          "decision": "deny",
+          "reason": "Destructive SQL (DROP/TRUNCATE TABLE) is blocked by sql-policy.py.",
+      }))
+  elif re.search(r"\b(DELETE|UPDATE)\b", cmd, re.I) and "WHERE" not in cmd.upper():
+      print(json.dumps({
+          "decision": "ask",
+          "reason": "Unfiltered DELETE/UPDATE requires explicit approval.",
+      }))
+  else:
+      print(json.dumps({"decision": "allow"}))
   ```
 
 ### 9. Block Debug Leftovers Before an Agent Finishes

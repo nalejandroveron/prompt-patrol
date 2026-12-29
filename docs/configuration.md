@@ -138,7 +138,52 @@ Runs an external predicate command (default timeout: `30000` ms) and stores comb
 | `Actions.ReplaceCommand({ find, replace })` | Rewrites `event.command` in `BeforeTool` and continues evaluating subsequent rules against the rewritten command. Respects `/g` flag. |
 | `Actions.FindAndReplace({ file?, find, replace })` | Modifies `file` (defaults to `Context.FilePath`) on disk in `AfterTool`. Respects `/g` flag. |
 | `Actions.Shell(cmd, { timeoutMs? })` | Runs an argv-safe command (no shell interpretation). In `AfterTool`, command failures record a warning instead of aborting later rules. |
-| `Actions.Exec(cmd, { timeoutMs? })` | Delegates decision to an external script. Receives normalized `HookEvent` JSON on `stdin`; reads `{ decision?, reason?, updatedCommand?, warning? }` JSON on `stdout` (or non-zero exit with empty stdout = `deny`). |
+| `Actions.Exec(cmd, { timeoutMs? })` | Delegates decision to an external script. Receives normalized `HookEvent` JSON on `stdin`; reads `{ decision?, reason?, updatedCommand?, warning? }` JSON on `stdout` (see [`Actions.Exec` Script Protocol](#actionsexec-script-protocol) below). |
+
+### `Actions.Exec` Script Protocol
+
+`Actions.Exec(argv, { timeoutMs? })` spawns `argv` directly (no shell interpolation, `Context.*` tokens supported in `argv`) with working directory `event.cwd` and a default timeout of `30000` ms. Combined stdout+stderr is stored in `Context.LastExecOutput`.
+
+#### Input (`stdin`)
+`prompt-patrol` writes the normalized `HookEvent` as JSON to `stdin`:
+
+```json
+{
+  "agent": "claude",
+  "phase": "before-tool",
+  "sessionId": "session-123",
+  "cwd": "/path/to/repo",
+  "tool": { "kind": "shell" },
+  "rawToolName": "Bash",
+  "command": "psql -c 'DROP TABLE users;'",
+  "paths": [],
+  "content": null,
+  "toolOutput": null,
+  "prompt": null,
+  "invocationNum": null,
+  "rawArgs": { "command": "psql -c 'DROP TABLE users;'" },
+  "stopContinuationActive": false
+}
+```
+
+- `agent`: `"claude" | "codex" | "antigravity" | "opencode"`
+- `phase`: `"session-start" | "pre-invocation" | "before-tool" | "after-tool" | "post-invocation" | "before-stop"`
+- `tool`: `null` or one of `{ "kind": "shell" | "fileRead" | "fileWrite" | "fileEdit" }`, `{ "kind": "mcp", "server": "...", "tool": "..." }`, or `{ "kind": "other", "name": "..." }`
+
+#### Output (`stdout`)
+Return a JSON object on `stdout` (all fields are optional):
+
+| Field | Type | Behavior |
+| :--- | :--- | :--- |
+| `decision` | `"allow" \| "deny" \| "block" \| "ask" \| "continue"` | Defaults to `"allow"` when omitted. `"deny"`/`"block"`, `"ask"`, and `"continue"` short-circuit immediately; `"allow"` continues evaluating later rules. In `BeforeStop`, `"deny"`/`"block"` behaves like `"continue"` and increments the stop retry counter. |
+| `reason` | `string` | Message returned to the agent or user for `"deny"`, `"ask"`, or `"continue"`. |
+| `updatedCommand` | `string` | Rewrites `event.command` in `BeforeTool` (later rules see the rewritten command if `decision` is `"allow"`/omitted). |
+| `warning` | `string` | Appends a non-blocking warning to the hook response. |
+
+#### Exit-Code Fallback & Error Handling
+- **Empty `stdout` + exit `0`:** treated as `"allow"` (continues evaluating subsequent rules).
+- **Empty `stdout` + non-zero exit:** treated as `"deny"` using trimmed `stderr` as the reason (or `"Blocked by rule \`<id>\`"` if `stderr` is empty).
+- **Non-empty `stdout`:** must be valid JSON matching the object above. Invalid JSON, spawn failures, or timeouts produce an engine error governed by top-level `onError` (`'fail-closed'` by default).
 
 ---
 
