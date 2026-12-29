@@ -60,16 +60,13 @@ Rule({
 })
 ```
 
-### 4. Lock Generated Files (with an Optional Agent Escape Hatch)
+### 4. Lock Generated Files
 Prevent agents from hand-editing generated code and tell them the exact command to run instead:
 
 ```ts
 Rule({
   id: 'lock-generated-files',
-  criterion: and(
-    IfTool({ tool: [Tools.FileWrite, Tools.FileEdit], path: 'src/generated/**' }),
-    not(IfAgent('codex')), // Optional: omit this line to lock for all agents
-  ),
+  criterion: IfTool({ tool: [Tools.FileWrite, Tools.FileEdit], path: 'src/generated/**' }),
   action: Actions.Deny('Do not edit generated files directly; run `pnpm codegen` instead.'),
 })
 ```
