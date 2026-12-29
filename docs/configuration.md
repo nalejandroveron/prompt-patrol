@@ -1,12 +1,14 @@
 # Configuration & Rule DSL Reference
 
+> **Formats:** **TypeScript** | [Python](./configuration_py.md) | [TOML](./configuration_toml.md) | [YAML](./configuration_yaml.md) | [JSON](./configuration_json.md)
+
 `prompt-patrol` supports five workspace config formats (auto-discovered at the workspace root, walking up to `.git`):
 
-1. **TypeScript / JavaScript:** `prompt-patrol.config.{ts,mts,mjs,js}` (uses Bun or Node `>= 22.6` with the bundled SDK)
-2. **Python:** `prompt-patrol.config.py` (uses `python3` with the bundled `prompt_patrol.py` module; export `policy = rules(...)`, using `and_`/`or_`/`not_` or `all_of`/`any_of` for combinators and `re.compile(...)` or `regex(pattern, flags)` for regexes)
-3. **TOML:** `prompt-patrol.config.toml` (native parser, no external runtime; supports `#:schema ./.prompt-patrol/policy.ir.schema.json` for Taplo / Even Better TOML editors)
-4. **YAML:** `prompt-patrol.config.{yaml,yml}` (native parser, no external runtime; supports `# yaml-language-server: $schema=...`)
-5. **JSON:** `prompt-patrol.config.json` (native parser, no external runtime; supports `"$schema"`)
+1. **TypeScript / JavaScript:** `prompt-patrol.config.{ts,mts,mjs,js}` (uses Bun or Node `>= 22.6` with the bundled SDK — documented below)
+2. **Python:** `prompt-patrol.config.py` ([Python reference](./configuration_py.md) — uses `python3` with the bundled `prompt_patrol.py` module)
+3. **TOML:** `prompt-patrol.config.toml` ([TOML reference](./configuration_toml.md) — native parser, no external runtime; supports `#:schema ./.prompt-patrol/policy.ir.schema.json` for Taplo / Even Better TOML editors)
+4. **YAML:** `prompt-patrol.config.{yaml,yml}` ([YAML reference](./configuration_yaml.md) — native parser, no external runtime; supports `# yaml-language-server: $schema=...`)
+5. **JSON:** `prompt-patrol.config.json` ([JSON reference](./configuration_json.md) — native parser, no external runtime; supports `"$schema"`)
 
 All five validate against [`schemas/policy.ir.schema.json`](../schemas/policy.ir.schema.json). See complete working examples in [`examples/`](../examples/).
 

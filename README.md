@@ -195,7 +195,7 @@ Full examples in all five formats:
 | :--- | :--- |
 | [**Getting Started**](./docs/getting-started.md) | Installing `prompt-patrol`, initializing a workspace (`ts`/`py`/`toml`/`yaml`/`json`), `--bin auto` for GUI agents, IDE autocomplete, and `.gitignore` setup |
 | [**Recipes & Troubleshooting**](./docs/recipes.md) | Copy-paste rules for common workflows (secrets, package managers, formatting, MCP guards, stop gates, custom scripts) and fixes for common gotchas |
-| [**Configuration & Rule DSL**](./docs/configuration.md) | Complete reference for phases, criteria, actions, `Context.*` variables, argv-safe `sh`, and rule evaluation order |
+| [**Configuration & Rule DSL**](./docs/configuration.md) | Complete reference for phases, criteria, actions, `Context.*` variables, and evaluation order — also in [Python](./docs/configuration_py.md), [TOML](./docs/configuration_toml.md), [YAML](./docs/configuration_yaml.md), and [JSON](./docs/configuration_json.md) |
 | [**Agent Integrations**](./docs/agents.md) | Hook locations, tool mappings, capability matrix, and tips for Claude Code, Codex CLI (including git worktrees), Antigravity, and OpenCode |
 | [**Built-in Skills & `/pp:learn`**](./docs/skills.md) | Turning conversation corrections into verified rules with `/pp:learn`, skill layout, `--no-skills`, and safe auto-updates |
 | [**CLI Reference**](./docs/cli-reference.md) | Every command (`init`, `install`, `uninstall`, `sync`, `simulate`, `audit`, `skills`, `schema`, `doctor`, `sdk-path`), flags, and environment variables |
