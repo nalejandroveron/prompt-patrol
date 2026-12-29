@@ -1,4 +1,4 @@
-use crate::config::write_schema_beside_ir;
+use crate::config::{ensure_runtime_gitignore, write_schema_beside_ir};
 use anyhow::{Result, bail};
 use pp_ir::{
     ActionIr, CriterionIr, IR_VERSION, OnErrorPolicy, PathMatcher, PolicyIr, RuleIr,
@@ -224,6 +224,8 @@ pub fn scaffold_workspace_config(
     if workspace_root.join("go.mod").is_file() {
         stack.push("go");
     }
+
+    ensure_runtime_gitignore(&workspace_root.join(".prompt-patrol"))?;
 
     let schema_path = match format {
         InitFormat::Ts => {

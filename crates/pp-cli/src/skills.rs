@@ -163,6 +163,7 @@ fn save_lock(workspace_root: &Path, lock: &SkillsLock) -> Result<()> {
     let path = lock_path(workspace_root);
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
+        crate::config::ensure_runtime_gitignore(parent)?;
     }
     let json = serde_json::to_string_pretty(lock)?;
     fs::write(path, format!("{json}\n"))?;

@@ -101,6 +101,28 @@ pub fn from_explicit_path(path: &Path, fallback_root: &Path) -> Result<Discovere
     })
 }
 
+pub const RUNTIME_GITIGNORE_CONTENT: &str = "\
+# Managed by prompt-patrol — regenerated automatically on demand
+policy.ir.json
+state/
+audit.jsonl
+";
+
+/// Create `.prompt-patrol/.gitignore` (if missing) so compiled IR caches,
+/// runtime state, and audit logs stay untracked without touching the repo's root `.gitignore`.
+/// Never overwrites an existing `.prompt-patrol/.gitignore` so user customizations are preserved.
+pub fn ensure_runtime_gitignore(dir: &Path) -> Result<()> {
+    if dir.file_name().and_then(|n| n.to_str()) != Some(".prompt-patrol") {
+        return Ok(());
+    }
+    fs::create_dir_all(dir)?;
+    let gitignore_path = dir.join(".gitignore");
+    if !gitignore_path.exists() {
+        fs::write(&gitignore_path, RUNTIME_GITIGNORE_CONTENT)?;
+    }
+    Ok(())
+}
+
 /// Write `.prompt-patrol/policy.ir.schema.json` alongside the target IR file (if missing or out of date).
 pub fn write_schema_beside_ir(ir_path: &Path) -> Result<PathBuf> {
     let dir = ir_path
@@ -108,6 +130,7 @@ pub fn write_schema_beside_ir(ir_path: &Path) -> Result<PathBuf> {
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
     fs::create_dir_all(dir)?;
+    ensure_runtime_gitignore(dir)?;
     let schema_path = dir.join(SCHEMA_FILE_NAME);
     let schema_json = policy_ir_schema_json();
     let needs_write = match fs::read_to_string(&schema_path) {

@@ -79,6 +79,7 @@ prompt-patrol init --install --agents claude,antigravity --no-skills
 your-repo/
 ├── prompt-patrol.config.ts            # Your rules (source of truth)
 ├── .prompt-patrol/
+│   ├── .gitignore                     # Auto-generated: ignores policy.ir.json, state/, audit.jsonl
 │   ├── policy.ir.json                 # Cached compiled policy (auto-updated when config changes)
 │   ├── policy.ir.schema.json          # JSON Schema for editor validation/autocomplete
 │   └── skills.lock.json               # Tracks installed workspace skills
@@ -141,16 +142,18 @@ Or use `prompt-patrol.config.toml` (`#:schema`), `.yaml` (`# yaml-language-serve
 
 ## 6. What to Commit vs `.gitignore`
 
-Recommended `.gitignore` entries for teams committing `prompt-patrol.config.ts`:
+`prompt-patrol` automatically creates `.prompt-patrol/.gitignore` (if missing) so runtime artifacts stay untracked without touching your repo's root `.gitignore`:
 
 ```gitignore
-# Runtime caches & logs (regenerated automatically)
-.prompt-patrol/policy.ir.json
-.prompt-patrol/state/
-.prompt-patrol/audit.jsonl
+# Managed by prompt-patrol — regenerated automatically on demand
+policy.ir.json
+state/
+audit.jsonl
 ```
 
-Commit `prompt-patrol.config.{ts,json,yaml}` (and optionally the static hook files if your team uses bare `--bin prompt-patrol`, or have each teammate run `prompt-patrol install --bin auto` once).
+Existing `.prompt-patrol/.gitignore` files are never overwritten, so you can customize it (for example, remove `policy.ir.json` if your team wants to commit the precompiled IR).
+
+Commit `prompt-patrol.config.{ts,py,toml,yaml,json}` and `.prompt-patrol/.gitignore` (and optionally the static hook files if your team uses bare `--bin prompt-patrol`, or have each teammate run `prompt-patrol install --bin auto` once).
 
 ## Next Steps
 

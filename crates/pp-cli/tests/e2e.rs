@@ -1282,3 +1282,59 @@ fn python_config_compiles_zero_dep_under_minimal_path_and_enforces_rules() {
     let sdk_dir = std::path::PathBuf::from(String::from_utf8_lossy(&sdk_py.stdout).trim());
     assert!(sdk_dir.join("prompt_patrol.py").is_file());
 }
+
+#[test]
+fn auto_creates_prompt_patrol_gitignore_and_preserves_custom_edits() {
+    let ws = tempfile::tempdir().unwrap();
+    let git_init = Command::new("git")
+        .args(["init", "-q"])
+        .current_dir(ws.path())
+        .status()
+        .unwrap();
+    assert!(git_init.success());
+
+    let init_out = Command::new(bin_path())
+        .args(["init", "--format", "json", "--install", "--bin", "prompt-patrol"])
+        .current_dir(ws.path())
+        .output()
+        .unwrap();
+    assert!(
+        init_out.status.success(),
+        "init failed: {}",
+        String::from_utf8_lossy(&init_out.stderr)
+    );
+
+    let gitignore_path = ws.path().join(".prompt-patrol/.gitignore");
+    assert!(gitignore_path.is_file(), ".prompt-patrol/.gitignore should be created automatically");
+    let content = std::fs::read_to_string(&gitignore_path).unwrap();
+    assert!(content.contains("policy.ir.json"));
+    assert!(content.contains("state/"));
+    assert!(content.contains("audit.jsonl"));
+
+    let is_ignored = |rel: &str| -> bool {
+        Command::new("git")
+            .args(["check-ignore", "-q", rel])
+            .current_dir(ws.path())
+            .status()
+            .unwrap()
+            .success()
+    };
+
+    assert!(is_ignored(".prompt-patrol/policy.ir.json"));
+    assert!(is_ignored(".prompt-patrol/state/session-1.json"));
+    assert!(is_ignored(".prompt-patrol/audit.jsonl"));
+    assert!(!is_ignored(".prompt-patrol/.gitignore"));
+    assert!(!is_ignored(".prompt-patrol/policy.ir.schema.json"));
+    assert!(!is_ignored(".prompt-patrol/skills.lock.json"));
+
+    // User customizations to .prompt-patrol/.gitignore must never be overwritten on sync.
+    let custom = "# custom\nstate/\naudit.jsonl\n";
+    std::fs::write(&gitignore_path, custom).unwrap();
+    let sync_out = Command::new(bin_path())
+        .arg("sync")
+        .current_dir(ws.path())
+        .output()
+        .unwrap();
+    assert!(sync_out.status.success());
+    assert_eq!(std::fs::read_to_string(&gitignore_path).unwrap(), custom);
+}
