@@ -76,8 +76,8 @@ Follows the SWC / Biome / esbuild multi-package architecture:
   - `@prompt-patrol/cli-win32-x64-msvc`
 - **Main package (`prompt-patrol`)**: ships both the compiled TypeScript DSL (`dist/`) and the CLI shim (`bin/prompt-patrol.cjs`), with `optionalDependencies` pointing to the matching `@prompt-patrol/cli-*` version. Users get both `npx prompt-patrol` and `import { rules } from 'prompt-patrol'`.
 
-**Setup (OIDC Trusted Publishing — no `NPM_TOKEN` secret needed):**
-The workflow uses Node 24 (`npm >= 11.5.1`) with `id-token: write` and authenticates via npm OIDC Trusted Publishing automatically (provenance is attached automatically; `NPM_TOKEN` is only used as an optional fallback if explicitly configured).
+**Setup (OIDC Trusted Publishing — no `NPM_TOKEN` secret):**
+The workflow uses Node 24 (`npm >= 11.5.1`) with `id-token: write` and publishes exclusively via npm OIDC Trusted Publishing (provenance is attached automatically).
 
 Because npm does not have "Pending Publishers", each package must exist on npmjs.com once before you can attach a Trusted Publisher:
 
@@ -87,8 +87,6 @@ Because npm does not have "Pending Publishers", each package must exist on npmjs
    - Publish a `0.0.0` placeholder for `prompt-patrol` and each of the 7 `@prompt-patrol/cli-*` packages with `"repository": { "type": "git", "url": "git+https://github.com/nalejandroveron/prompt-patrol.git" }`.
    - Bind OIDC Trusted Publishing to `release.yml` for all 8 packages via `npm trust github <pkg> --repo nalejandroveron/prompt-patrol --file release.yml --allow-publish --yes`.
 3. Enable npm publishing via `release-vendors.json` (`vendors.npm.enabled = true`) or repo variable `RELEASE_VENDOR_NPM=true`.
-
-*(Alternative: if you prefer not to bootstrap locally, set repository secret `NPM_TOKEN` with a granular token for the first publish, then switch to Trusted Publishing afterward and delete the secret.)*
 
 ### 3. PyPI (`pypi`)
 Uses `maturin` with `bindings = "bin"` (the same pattern used by Astral's `ruff` and `uv`):
@@ -116,9 +114,18 @@ Embedded SDK and skill files are kept in `crates/pp-cli/assets/` so `.crate` arc
 node scripts/release/sync-crate-assets.mjs
 ```
 
-**Setup:**
-1. Create a crates.io API token with `publish-new` and `publish-update` scopes and save it as repository secret `CARGO_REGISTRY_TOKEN`.
-2. Set `vendors.crates.enabled = true` in `release-vendors.json` (or `RELEASE_VENDOR_CRATES=true`).
+**Setup (OIDC Trusted Publishing — no `CARGO_REGISTRY_TOKEN` secret):**
+The workflow uses `rust-lang/crates-io-auth-action@v1` with `id-token: write` to mint a short-lived crates.io token per release (auto-revoked when the job finishes).
+
+Because crates.io does not have "Pending Publishers", each of the 4 crates must be published once before you can attach a Trusted Publisher:
+
+1. Create a temporary crates.io API token with `publish-new` scope and publish `0.1.0` locally in dependency order (`prompt-patrol-ir`, `prompt-patrol-engine`, `prompt-patrol-adapters`, `prompt-patrol`).
+2. On crates.io, open **Settings → Trusted Publishing** for each of the 4 crates and add GitHub Actions:
+   - Repository owner: `nalejandroveron`
+   - Repository name: `prompt-patrol`
+   - Workflow filename: `release.yml`
+3. Revoke the temporary crates.io API token.
+4. Enable crates publishing via `release-vendors.json` (`vendors.crates.enabled = true`) or repo variable `RELEASE_VENDOR_CRATES=true`.
 
 ### 5. Homebrew (`homebrew`)
 Generates `Formula/prompt-patrol.rb` using the GitHub Release tarballs and `SHA256SUMS.txt` (macOS arm64/Intel + Linux arm64/x64) and pushes it to your tap repository (`<owner>/homebrew-tap`).

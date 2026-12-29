@@ -398,9 +398,8 @@ jobs:
             --binaries-dir dist-binaries \
             --out-dir dist-npm
 
-      - name: Publish npm packages (OIDC Trusted Publishing; optional NPM_TOKEN fallback)
+      - name: Publish npm packages (OIDC Trusted Publishing)
         env:
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
           DRY_RUN: ${{ needs.plan.outputs.dry_run }}
           NPM_ACCESS: ${{ needs.plan.outputs.npm_access }}
           NPM_PROVENANCE: ${{ needs.plan.outputs.npm_provenance }}
@@ -409,35 +408,16 @@ jobs:
           echo "Node $(node -v), npm $(npm -v)"
           node -e '
             const fs = require("node:fs");
-            const os = require("node:os");
-            const path = require("node:path");
             const { execFileSync } = require("node:child_process");
             const manifest = JSON.parse(fs.readFileSync("dist-npm/manifest.json", "utf8"));
             const dryRun = process.env.DRY_RUN === "true";
             const access = process.env.NPM_ACCESS || "public";
             const provenance = process.env.NPM_PROVENANCE === "true";
-            const token = (process.env.NPM_TOKEN || "").trim();
-
-            const npmEnv = { ...process.env };
-            delete npmEnv.NPM_TOKEN;
-            delete npmEnv.NODE_AUTH_TOKEN;
-
-            if (token && !dryRun) {
-              const npmrcPath = path.join(os.tmpdir(), "prompt-patrol-publish.npmrc");
-              fs.writeFileSync(npmrcPath, `//registry.npmjs.org/:_authToken=${token}\n`, { mode: 0o600 });
-              npmEnv.NPM_CONFIG_USERCONFIG = npmrcPath;
-              console.log("Using NPM_TOKEN secret for npm authentication.");
-            } else if (!dryRun) {
-              console.log("Using npm OIDC Trusted Publishing (no NPM_TOKEN secret configured).");
-            }
 
             for (const pkg of manifest.packages) {
               if (!dryRun) {
                 try {
-                  execFileSync("npm", ["view", `${pkg.name}@${manifest.version}`, "version"], {
-                    stdio: "ignore",
-                    env: npmEnv,
-                  });
+                  execFileSync("npm", ["view", `${pkg.name}@${manifest.version}`, "version"], { stdio: "ignore" });
                   console.log(`Skipping ${pkg.name}@${manifest.version} (already published)`);
                   continue;
                 } catch {}
@@ -446,7 +426,7 @@ jobs:
               if (provenance && !dryRun) args.push("--provenance");
               if (dryRun) args.push("--dry-run");
               console.log(`> (${pkg.name}) npm ${args.join(" ")}`);
-              execFileSync("npm", args, { cwd: pkg.dir, stdio: "inherit", env: npmEnv });
+              execFileSync("npm", args, { cwd: pkg.dir, stdio: "inherit" });
             }
           '
 
@@ -542,6 +522,9 @@ jobs:
     needs: [plan]
     if: needs.plan.outputs.crates_enabled == 'true'
     runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -558,9 +541,14 @@ jobs:
       - name: Verify embedded crate assets are in sync
         run: node scripts/release/sync-crate-assets.mjs --check
 
+      - name: Authenticate with crates.io (OIDC Trusted Publishing)
+        id: crates-auth
+        if: needs.plan.outputs.dry_run != 'true'
+        uses: rust-lang/crates-io-auth-action@v1
+
       - name: Publish workspace crates in dependency order
         env:
-          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+          CARGO_REGISTRY_TOKEN: ${{ steps.crates-auth.outputs.token }}
           DRY_RUN: ${{ needs.plan.outputs.dry_run }}
           VERSION: ${{ needs.plan.outputs.version }}
           PACKAGES_JSON: ${{ needs.plan.outputs.crates_packages }}
