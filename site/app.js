@@ -1,8 +1,9 @@
 (() => {
   const INSTALL_COMMANDS = {
     shell: "curl -fsSL https://github.com/nalejandroveron/prompt-patrol/releases/latest/download/prompt-patrol-installer.sh | sh",
+    powershell: "irm https://github.com/nalejandroveron/prompt-patrol/releases/latest/download/prompt-patrol-installer.ps1 | iex",
     brew: "brew tap nalejandroveron/prompt-patrol https://github.com/nalejandroveron/prompt-patrol && brew install nalejandroveron/prompt-patrol/prompt-patrol",
-    scoop: "scoop bucket add prompt-patrol https://github.com/nalejandroveron/prompt-patrol && scoop install prompt-patrol/prompt-patrol",
+    scoop: "scoop bucket add prompt-patrol https://github.com/nalejandroveron/prompt-patrol; scoop install prompt-patrol/prompt-patrol",
     npx: "npx prompt-patrol init --install --bin auto",
     uvx: "uvx prompt-patrol init --format py --install --bin auto",
     cargo: "cargo install prompt-patrol",
