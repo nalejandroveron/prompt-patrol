@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>prompt-patrol — Deterministic guardrails for coding agents</title>
+  <meta name="description" content="Write workspace guardrails once in TypeScript, Python, TOML, YAML, or JSON and enforce them in ~10 ms across Claude Code, Codex CLI, Antigravity, and OpenCode.">
+  <meta property="og:title" content="prompt-patrol — Deterministic guardrails for coding agents">
+  <meta property="og:description" content="One policy file. Four coding agents. Silent command rewrites, fail-closed secret protection, stop gates, and unified audit logs in ~10 ms.">
+  <meta property="og:type" content="website">
+  <link rel="preconnect" href="https://rsms.me/">
+  <link rel="stylesheet" href="https://rsms.me/inter/inter.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body id="top">
+  <!-- Site Header -->
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="header-left">
+        <a href="#top" class="brand-link" aria-label="Homepage">
+          <svg class="brand-mark" width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M12 2.75L4.75 5.8V11.6C4.75 16.35 7.82 20.52 12 21.75C16.18 20.52 19.25 16.35 19.25 11.6V5.8L12 2.75Z" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/>
+            <path d="M9.25 11.75L11.1 13.6L15 9.6" stroke="var(--accent)" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span class="brand-name">prompt-patrol</span>
+        </a>
+      </div>
+
+      <nav class="desktop-nav" aria-label="Primary navigation">
+        <a href="#simulator">Simulator</a>
+        <a href="#formats">Config formats</a>
+        <a href="#recipes">Recipes</a>
+        <a href="#learn">/pp:learn</a>
+        <a href="#agents">Agents</a>
+      </nav>
+
+      <div class="header-right">
+        <a href="https://github.com/nalejandroveron/prompt-patrol" class="btn btn-secondary btn-sm desktop-only" target="_blank" rel="noopener noreferrer">
+          GitHub
+        </a>
+        <button type="button" class="icon-btn mobile-menu-toggle" id="mobile-menu-toggle" aria-expanded="false" aria-controls="mobile-menu" aria-label="Toggle navigation menu">
+          <span class="touch-target" aria-hidden="true"></span>
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M3 5.5H17M3 10H17M3 14.5H17" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="mobile-menu" id="mobile-menu" hidden>
+      <div class="container mobile-menu-inner">
+        <a href="#simulator">Simulator</a>
+        <a href="#formats">Config formats</a>
+        <a href="#recipes">Recipes</a>
+        <a href="#learn">/pp:learn</a>
+        <a href="#agents">Agents</a>
+        <a href="https://github.com/nalejandroveron/prompt-patrol" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero Section -->
+    <section class="section hero-section">
+      <div class="container">
+        <div class="heading-group heading-group-center">
+          <p class="eyebrow">v0.2.0 · Rust policy engine · ~10 ms hook latency</p>
+          <h1 class="hero-title">Stop begging coding agents in Markdown.</h1>
+          <p class="hero-subtitle">Write workspace rules once and enforce them across Claude Code, Codex CLI, Antigravity, and OpenCode.</p>
+          <div class="hero-actions">
+            <a href="#install" class="btn btn-primary">Get started</a>
+            <a href="#simulator" class="btn btn-link">Try the live simulator &rarr;</a>
+          </div>
+        </div>
+
+        <!-- Quick Install Strip -->
+        <div class="install-bar" id="install">
+          <div class="install-tabs" role="tablist" aria-label="Installation methods">
+            <button type="button" role="tab" class="tab-btn is-active" aria-selected="true" data-install="shell">macOS / Linux</button>
+            <button type="button" role="tab" class="tab-btn" aria-selected="false" data-install="brew">Homebrew</button>
+            <button type="button" role="tab" class="tab-btn" aria-selected="false" data-install="scoop">Scoop</button>
+            <button type="button" role="tab" class="tab-btn" aria-selected="false" data-install="npx">npm</button>
+            <button type="button" role="tab" class="tab-btn" aria-selected="false" data-install="uvx">PyPI</button>
+            <button type="button" role="tab" class="tab-btn" aria-selected="false" data-install="cargo">Cargo</button>
+            <button type="button" role="tab" class="tab-btn" aria-selected="false" data-install="nix">Nix</button>
+          </div>
+          <div class="install-cmd-row">
+            <code class="install-cmd" id="install-cmd">curl -fsSL https://github.com/nalejandroveron/prompt-patrol/releases/latest/download/prompt-patrol-installer.sh | sh</code>
+            <button type="button" class="btn btn-secondary btn-sm copy-btn" data-copy-target="install-cmd" aria-label="Copy install command">
+              <span class="touch-target" aria-hidden="true"></span>
+              Copy
+            </button>
+          </div>
+          <p class="install-followup">Then run <code>prompt-patrol init --install --bin auto</code> inside any repository root.</p>
+        </div>
+
+        <!-- Key Stats Divider Grid -->
+        <dl class="stat-grid">
+          <div class="stat-item">
+            <dt>Hook latency</dt>
+            <dd>~10 ms</dd>
+          </div>
+          <div class="stat-item">
+            <dt>Supported agents</dt>
+            <dd>4 native</dd>
+          </div>
+          <div class="stat-item">
+            <dt>Config formats</dt>
+            <dd>TS, Py, TOML, YAML, JSON</dd>
+          </div>
+          <div class="stat-item">
+            <dt>Repo dependencies</dt>
+            <dd>Zero packages</dd>
+          </div>
+        </dl>
+      </div>
+    </section>
+
+    <!-- Interactive Policy Simulator -->
+    <section class="section section-divider" id="simulator">
+      <div class="container">
+        <div class="heading-group">
+          <p class="eyebrow">Interactive preview</p>
+          <h2 class="section-title">One rule, four native wire protocols.</h2>
+          <p class="section-subtitle">Pick an agent and a real-world tool call to inspect the decision, matched rule, and exact JSON response emitted by the Rust runtime.</p>
+        </div>
+
+        <div class="simulator-shell">
+          <div class="simulator-controls">
+            <div class="control-block">
+              <span class="control-label">Target agent</span>
+              <div class="pill-group" role="tablist" aria-label="Target coding agent">
+                <button type="button" role="tab" class="tab-btn is-active" aria-selected="true" data-sim-agent="claude">Claude Code</button>
+                <button type="button" role="tab" class="tab-btn" aria-selected="false" data-sim-agent="codex">Codex CLI</button>
+                <button type="button" role="tab" class="tab-btn" aria-selected="false" data-sim-agent="antigravity">Antigravity</button>
+                <button type="button" role="tab" class="tab-btn" aria-selected="false" data-sim-agent="opencode">OpenCode</button>
+              </div>
+            </div>
+
+            <div class="control-block">
+              <span class="control-label">Preset scenarios</span>
+              <div class="scenario-list" id="scenario-list">
+                <button type="button" class="scenario-btn is-active" data-scenario="rewrite">
+                  <span class="scenario-head">
+                    <span class="scenario-name">Silent npm &rarr; pnpm rewrite</span>
+                    <span class="badge badge-rewrite">Rewrite</span>
+                  </span>
+                  <span class="scenario-cmd">npm install zod</span>
+                </button>
+                <button type="button" class="scenario-btn" data-scenario="secrets">
+                  <span class="scenario-head">
+                    <span class="scenario-name">Block secret file reads</span>
+                    <span class="badge badge-deny">Deny</span>
+                  </span>
+                  <span class="scenario-cmd">read .env.production</span>
+                </button>
+                <button type="button" class="scenario-btn" data-scenario="destructive">
+                  <span class="scenario-head">
+                    <span class="scenario-name">Block destructive shell</span>
+                    <span class="badge badge-deny">Deny</span>
+                  </span>
+                  <span class="scenario-cmd">rm -rf src/</span>
+                </button>
+                <button type="button" class="scenario-btn" data-scenario="migration">
+                  <span class="scenario-head">
+                    <span class="scenario-name">Approve DB migrations (fail-closed fallback)</span>
+                    <span class="badge badge-ask">Ask</span>
+                  </span>
+                  <span class="scenario-cmd">prisma migrate deploy</span>
+                </button>
+                <button type="button" class="scenario-btn" data-scenario="stop">
+                  <span class="scenario-head">
+                    <span class="scenario-name">Catch debug leftovers at BeforeStop</span>
+                    <span class="badge badge-continue">Continue</span>
+                  </span>
+                  <span class="scenario-cmd">git diff + console.log(user)</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="control-block">
+              <label class="control-label" for="custom-cmd-input">Test your own shell command</label>
+              <div class="custom-cmd-row">
+                <input type="text" id="custom-cmd-input" class="text-input" placeholder="e.g. yarn add react, git push --force, cat .env" autocomplete="off" spellcheck="false">
+                <button type="button" id="run-custom-cmd" class="btn btn-secondary btn-sm">Evaluate</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="simulator-output" aria-live="polite">
+            <div class="terminal-bar">
+              <div class="terminal-meta">
+                <span class="status-dot" id="sim-status-dot" aria-hidden="true"></span>
+                <span class="terminal-title" id="sim-title">simulate (claude / before-tool)</span>
+              </div>
+              <span class="latency-chip" id="sim-latency">9 ms</span>
+            </div>
+
+            <div class="sim-cli-line">
+              <span class="prompt-glyph">$</span>
+              <code id="sim-cli-command">prompt-patrol simulate --agent claude --event before-tool --tool shell --cmd "npm install zod"</code>
+            </div>
+
+            <div class="sim-summary-grid">
+              <div>
+                <span class="meta-key">Decision</span>
+                <div class="meta-val" id="sim-decision">Allow (command rewritten)</div>
+              </div>
+              <div>
+                <span class="meta-key">Matched rule</span>
+                <div class="meta-val mono" id="sim-rule">enforce-pnpm</div>
+              </div>
+              <div>
+                <span class="meta-key">Native tool mapped</span>
+                <div class="meta-val mono" id="sim-tool">Bash &rarr; Tools.Shell</div>
+              </div>
+            </div>
+
+            <div class="sim-highlight" id="sim-highlight">
+              <span class="meta-key" id="sim-highlight-label">Rewritten command</span>
+              <code id="sim-highlight-value">pnpm install zod</code>
+            </div>
+
+            <div class="wire-block">
+              <div class="wire-header">
+                <span class="meta-key">Agent wire response (stdout JSON)</span>
+                <button type="button" class="btn btn-ghost btn-xs copy-btn" data-copy-target="sim-wire-json">Copy JSON</button>
+              </div>
+              <pre class="code-pre"><code id="sim-wire-json"></code></pre>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Core Capabilities (Semantic Feature List) -->
+    <section class="section section-divider">
+      <div class="container">
+        <div class="heading-group">
+          <p class="eyebrow">Why prompt-patrol</p>
+          <h2 class="section-title">Deterministic enforcement without the repo tax.</h2>
+          <p class="section-subtitle">Keep your codebase free of hook boilerplate while enforcing the exact same boundaries across every developer's preferred agent.</p>
+        </div>
+
+        <dl class="feature-grid">
+          <div class="feature-item">
+            <dt>Compiled IR, ~10 ms runtime</dt>
+            <dd>TypeScript and Python configs compile lazily into <code>.prompt-patrol/policy.ir.json</code>. Every hook invocation evaluates directly in native Rust with zero interpreter startup overhead.</dd>
+          </div>
+          <div class="feature-item">
+            <dt>Silent rewrites save LLM turns</dt>
+            <dd>Instead of rejecting <code>npm</code> and burning a full retry round, <code>Actions.ReplaceCommand</code> rewrites commands in flight before execution across all four agents.</dd>
+          </div>
+          <div class="feature-item">
+            <dt>Multi-file patch inspection</dt>
+            <dd>Normalizes Claude <code>MultiEdit</code> chunks, Codex <code>apply_patch</code> multi-file diffs, Antigravity editors, and MCP tool calls under one canonical <code>Tools.*</code> interface.</dd>
+          </div>
+          <div class="feature-item">
+            <dt>Fail-closed by default</dt>
+            <dd>Unexpected hook errors block execution cleanly, and agents lacking native <code>Ask</code> prompts fall back safely to <code>Deny</code> rather than silently allowing.</dd>
+          </div>
+          <div class="feature-item">
+            <dt>Self-healing BeforeStop gates</dt>
+            <dd>Inspect <code>IfGitDiff</code> added lines or run <code>IfExec</code> typechecks before an agent finishes, feeding exact compiler errors back with automatic retry caps.</dd>
+          </div>
+          <div class="feature-item">
+            <dt>Offline simulation and audit logs</dt>
+            <dd>Verify every policy change locally with <code>prompt-patrol simulate</code> before spending tokens, and query unified multi-agent history via <code>prompt-patrol audit --stats</code>.</dd>
+          </div>
+        </dl>
+      </div>
+    </section>
+
+    <!-- 5-Format Config Switcher -->
+    <section class="section section-divider" id="formats">
+      <div class="container">
+        <div class="heading-group">
+          <p class="eyebrow">Five authoring formats</p>
+          <h2 class="section-title">Author in the language your repo already speaks.</h2>
+          <p class="section-subtitle">Use the embedded typed SDK for TypeScript or Python with zero packages installed, or write native TOML, YAML, or JSON with JSON Schema autocomplete.</p>
+        </div>
+
+        <div class="code-workbench">
+          <div class="workbench-header">
+            <div class="format-tabs" role="tablist" aria-label="Configuration formats">
+              <button type="button" role="tab" class="tab-btn is-active" aria-selected="true" data-format="ts">TypeScript</button>
+              <button type="button" role="tab" class="tab-btn" aria-selected="false" data-format="py">Python</button>
+              <button type="button" role="tab" class="tab-btn" aria-selected="false" data-format="toml">TOML</button>
+              <button type="button" role="tab" class="tab-btn" aria-selected="false" data-format="yaml">YAML</button>
+              <button type="button" role="tab" class="tab-btn" aria-selected="false" data-format="json">JSON</button>
+            </div>
+            <div class="workbench-actions">
+              <span class="filename-label" id="format-filename">prompt-patrol.config.ts</span>
+              <button type="button" class="btn btn-secondary btn-sm copy-btn" data-copy-target="format-code">Copy</button>
+            </div>
+          </div>
+          <pre class="code-pre code-pre-tall"><code id="format-code"></code></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- Interactive Recipe Gallery -->
+    <section class="section section-divider" id="recipes">
+      <div class="container">
+        <div class="heading-group">
+          <p class="eyebrow">Copy-paste recipes</p>
+          <h2 class="section-title">Battle-tested rules ready for your repo.</h2>
+          <p class="section-subtitle">Filter by lifecycle phase to see how teams protect secrets, lock generated code, format after edits, and gate stops.</p>
+        </div>
+
+        <div class="recipe-filters" role="tablist" aria-label="Filter recipes by lifecycle phase">
+          <button type="button" role="tab" class="tab-btn is-active" aria-selected="true" data-recipe-filter="all">All phases</button>
+          <button type="button" role="tab" class="tab-btn" aria-selected="false" data-recipe-filter="BeforeTool">BeforeTool</button>
+          <button type="button" role="tab" class="tab-btn" aria-selected="false" data-recipe-filter="AfterTool">AfterTool</button>
+          <button type="button" role="tab" class="tab-btn" aria-selected="false" data-recipe-filter="BeforeStop">BeforeStop</button>
+        </div>
+
+        <div class="recipe-grid" id="recipe-grid"></div>
+      </div>
+    </section>
+
+    <!-- /pp:learn Escalation Ladder -->
+    <section class="section section-divider" id="learn">
+      <div class="container">
+        <div class="heading-group">
+          <p class="eyebrow">Built-in /pp:learn skill</p>
+          <h2 class="section-title">Turn one correction into a verified guardrail.</h2>
+          <p class="section-subtitle">When an agent makes a mistake, invoke <code>/pp:learn</code>. It picks the lightest enforcement level that genuinely holds, updates your config, and proves it with positive and negative simulations.</p>
+        </div>
+
+        <div class="ladder-layout">
+          <div class="ladder-steps" role="tablist" aria-label="Harness engineering escalation ladder">
+            <button type="button" role="tab" class="ladder-step is-active" aria-selected="true" data-ladder="4">
+              <span class="ladder-num">Level 4</span>
+              <span class="ladder-name">Block or rewrite it</span>
+              <span class="ladder-mech">BeforeTool · Deny, Ask, ReplaceCommand</span>
+            </button>
+            <button type="button" role="tab" class="ladder-step" aria-selected="false" data-ladder="3">
+              <span class="ladder-num">Level 3</span>
+              <span class="ladder-name">Check or auto-fix it</span>
+              <span class="ladder-mech">AfterTool / BeforeStop · Shell, FindAndReplace, Continue</span>
+            </button>
+            <button type="button" role="tab" class="ladder-step" aria-selected="false" data-ladder="2">
+              <span class="ladder-num">Level 2</span>
+              <span class="ladder-name">Show it</span>
+              <span class="ladder-mech">PreInvocation · Inject (firstOnly) or scoped skill</span>
+            </button>
+            <button type="button" role="tab" class="ladder-step" aria-selected="false" data-ladder="1">
+              <span class="ladder-num">Level 1</span>
+              <span class="ladder-name">Tell it</span>
+              <span class="ladder-mech">AGENTS.md / CLAUDE.md · 1 to 2 concise lines</span>
+            </button>
+          </div>
+
+          <div class="ladder-detail" id="ladder-detail">
+            <p class="ladder-detail-kicker" id="ladder-kicker">Hard safety wall or deterministic rewrite</p>
+            <h3 class="ladder-detail-title" id="ladder-title">Block destructive commands and wrong package managers before execution.</h3>
+            <p class="ladder-detail-body" id="ladder-body">Use Level 4 for forbidden files, protected branches, wrong CLIs, or mistakes the model repeatedly ignores. Prefer ReplaceCommand over Deny whenever an automatic rewrite is unambiguous.</p>
+            <pre class="code-pre"><code id="ladder-code"></code></pre>
+            <div class="ladder-verify" id="ladder-verify"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Cross-Agent Capability Matrix -->
+    <section class="section section-divider" id="agents">
+      <div class="container">
+        <div class="heading-group">
+          <p class="eyebrow">Cross-agent parity</p>
+          <h2 class="section-title">One static hook per phase, four agents wired cleanly.</h2>
+          <p class="section-subtitle">Installers preserve your existing hooks, keep trust hashes stable in Codex CLI, and resolve policies dynamically across git worktrees.</p>
+        </div>
+
+        <div class="table-outer">
+          <div class="table-inner">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Capability</th>
+                  <th>Claude Code</th>
+                  <th>Codex CLI</th>
+                  <th>Antigravity</th>
+                  <th>OpenCode</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="cell-strong">Hook config file</td>
+                  <td class="mono">.claude/settings.json</td>
+                  <td class="mono">.codex/hooks.json</td>
+                  <td class="mono">.agents/hooks.json</td>
+                  <td class="mono">.opencode/plugins/prompt-patrol.ts</td>
+                </tr>
+                <tr>
+                  <td class="cell-strong">SessionStart (Inject)</td>
+                  <td>Native (additionalContext)</td>
+                  <td>Native (additionalContext)</td>
+                  <td>Native (injectSteps)</td>
+                  <td>Native (session.created)</td>
+                </tr>
+                <tr>
+                  <td class="cell-strong">BeforeTool (Deny)</td>
+                  <td>Native</td>
+                  <td>Native</td>
+                  <td>Native</td>
+                  <td>Native (execute.before)</td>
+                </tr>
+                <tr>
+                  <td class="cell-strong">BeforeTool (ReplaceCommand)</td>
+                  <td>Native (updatedInput)</td>
+                  <td>Native (updatedInput)</td>
+                  <td>Native (overwrite)</td>
+                  <td>Native (updatedArgs)</td>
+                </tr>
+                <tr>
+                  <td class="cell-strong">BeforeTool (Ask)</td>
+                  <td>Native (ask)</td>
+                  <td>Fail-closed fallback (deny)</td>
+                  <td>Native (ask)</td>
+                  <td>Fail-closed fallback (deny)</td>
+                </tr>
+                <tr>
+                  <td class="cell-strong">AfterTool (Warn)</td>
+                  <td>Native (additionalContext)</td>
+                  <td>Native (additionalContext)</td>
+                  <td>Native (overwriteResult)</td>
+                  <td>Native (appends result)</td>
+                </tr>
+                <tr>
+                  <td class="cell-strong">BeforeStop (Continue)</td>
+                  <td>Native (Stop &rarr; block)</td>
+                  <td>Native (Stop &rarr; block)</td>
+                  <td>Native (Stop &rarr; continue)</td>
+                  <td>Native (session.prompt)</td>
+                </tr>
+                <tr>
+                  <td class="cell-strong">Shell &amp; edit normalization</td>
+                  <td>Bash, Edit, MultiEdit</td>
+                  <td>exec_command, apply_patch</td>
+                  <td>run_command, edit_file</td>
+                  <td>shell, bash, multiedit</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bottom CTA -->
+    <section class="section section-divider cta-section">
+      <div class="container">
+        <div class="heading-group heading-group-center">
+          <p class="eyebrow">Ready in 30 seconds</p>
+          <h2 class="section-title">Ship safer agent workflows today.</h2>
+          <p class="section-subtitle">Install the binary, run init, and verify every rule offline before your next agent session.</p>
+          <div class="hero-actions">
+            <a href="https://github.com/nalejandroveron/prompt-patrol#quick-start" class="btn btn-secondary" target="_blank" rel="noopener noreferrer">Read the docs</a>
+            <a href="https://github.com/nalejandroveron/prompt-patrol" class="btn btn-link" target="_blank" rel="noopener noreferrer">Star on GitHub &rarr;</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <a href="#top" class="brand-link" aria-label="Homepage">
+        <svg class="brand-mark brand-mark-footer" width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M12 2.75L4.75 5.8V11.6C4.75 16.35 7.82 20.52 12 21.75C16.18 20.52 19.25 16.35 19.25 11.6V5.8L12 2.75Z" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/>
+          <path d="M9.25 11.75L11.1 13.6L15 9.6" stroke="var(--accent)" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span class="brand-name">prompt-patrol</span>
+      </a>
+      <nav class="footer-links" aria-label="Footer navigation">
+        <a href="https://github.com/nalejandroveron/prompt-patrol" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://github.com/nalejandroveron/prompt-patrol/blob/main/docs/getting-started.md" target="_blank" rel="noopener noreferrer">Getting started</a>
+        <a href="https://github.com/nalejandroveron/prompt-patrol/blob/main/docs/recipes.md" target="_blank" rel="noopener noreferrer">Recipes</a>
+        <a href="https://github.com/nalejandroveron/prompt-patrol/blob/main/docs/cli-reference.md" target="_blank" rel="noopener noreferrer">CLI reference</a>
+        <a href="https://github.com/nalejandroveron/prompt-patrol/releases" target="_blank" rel="noopener noreferrer">Releases</a>
+      </nav>
+      <p class="footer-meta">MIT License · Built in Rust</p>
+    </div>
+  </footer>
+
+  <script src="./app.js" defer></script>
+</body>
+</html>

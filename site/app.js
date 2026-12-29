@@ -1,0 +1,905 @@
+(() => {
+  const INSTALL_COMMANDS = {
+    shell: "curl -fsSL https://github.com/nalejandroveron/prompt-patrol/releases/latest/download/prompt-patrol-installer.sh | sh",
+    brew: "brew tap nalejandroveron/prompt-patrol https://github.com/nalejandroveron/prompt-patrol && brew install nalejandroveron/prompt-patrol/prompt-patrol",
+    scoop: "scoop bucket add prompt-patrol https://github.com/nalejandroveron/prompt-patrol && scoop install prompt-patrol/prompt-patrol",
+    npx: "npx prompt-patrol init --install --bin auto",
+    uvx: "uvx prompt-patrol init --format py --install --bin auto",
+    cargo: "cargo install prompt-patrol",
+    nix: "nix profile install github:nalejandroveron/prompt-patrol",
+  };
+
+  const AGENT_NATIVE_TOOL = {
+    claude: { shell: "Bash", fileRead: "Read", beforeStop: "Stop" },
+    codex: { shell: "exec_command", fileRead: "read_file", beforeStop: "Stop" },
+    antigravity: { shell: "run_command", fileRead: "view_file", beforeStop: "Stop" },
+    opencode: { shell: "bash", fileRead: "read_file", beforeStop: "session.idle" },
+  };
+
+  function buildWireJson(agent, scenario) {
+    if (scenario.kind === "rewrite") {
+      if (agent === "claude" || agent === "codex") {
+        return {
+          hookSpecificOutput: {
+            hookEventName: "PreToolUse",
+            permissionDecision: "allow",
+            updatedInput: { command: scenario.rewritten },
+          },
+        };
+      }
+      if (agent === "antigravity") {
+        return {
+          decision: "allow",
+          overwrite: { CommandLine: scenario.rewritten },
+        };
+      }
+      return {
+        decision: "allow",
+        updatedArgs: { command: scenario.rewritten },
+      };
+    }
+
+    if (scenario.kind === "deny") {
+      if (agent === "claude" || agent === "codex") {
+        return {
+          hookSpecificOutput: {
+            hookEventName: "PreToolUse",
+            permissionDecision: "deny",
+            permissionDecisionReason: scenario.reason,
+          },
+        };
+      }
+      return {
+        decision: "deny",
+        reason: scenario.reason,
+      };
+    }
+
+    if (scenario.kind === "ask") {
+      if (agent === "claude") {
+        return {
+          hookSpecificOutput: {
+            hookEventName: "PreToolUse",
+            permissionDecision: "ask",
+            permissionDecisionReason: scenario.reason,
+          },
+        };
+      }
+      if (agent === "codex") {
+        return {
+          hookSpecificOutput: {
+            hookEventName: "PreToolUse",
+            permissionDecision: "deny",
+            permissionDecisionReason: `[ask -> deny on codex] ${scenario.reason}`,
+          },
+        };
+      }
+      if (agent === "antigravity") {
+        return {
+          decision: "ask",
+          reason: scenario.reason,
+        };
+      }
+      return {
+        decision: "deny",
+        reason: `[ask -> deny on opencode] ${scenario.reason}`,
+      };
+    }
+
+    if (scenario.kind === "continue") {
+      if (agent === "claude" || agent === "codex") {
+        return {
+          decision: "block",
+          reason: scenario.reason,
+        };
+      }
+      if (agent === "antigravity") {
+        return {
+          decision: "continue",
+          reason: scenario.reason,
+        };
+      }
+      return {
+        decision: "continue",
+        prompt: scenario.reason,
+      };
+    }
+
+    return {};
+  }
+
+  const PRESET_SCENARIOS = {
+    rewrite: {
+      phase: "before-tool",
+      toolKind: "shell",
+      canonicalTool: "Tools.Shell",
+      cliArgs: '--event before-tool --tool shell --cmd "npm install zod"',
+      kind: "rewrite",
+      rule: "enforce-pnpm",
+      decision: "Allow (command rewritten)",
+      highlightLabel: "Rewritten command",
+      highlightValue: "pnpm install zod",
+      rewritten: "pnpm install zod",
+      latency: "8 ms",
+    },
+    secrets: {
+      phase: "before-tool",
+      toolKind: "fileRead",
+      canonicalTool: "Tools.FileRead",
+      cliArgs: '--event before-tool --tool file-read --path ".env.production"',
+      kind: "deny",
+      rule: "protect-secrets",
+      decision: "Deny",
+      reason: "Access to secret files is restricted.",
+      highlightLabel: "Block reason returned to agent",
+      highlightValue: "Access to secret files is restricted.",
+      latency: "7 ms",
+    },
+    destructive: {
+      phase: "before-tool",
+      toolKind: "shell",
+      canonicalTool: "Tools.Shell",
+      cliArgs: '--event before-tool --tool shell --cmd "rm -rf src/"',
+      kind: "deny",
+      rule: "no-destructive-shell",
+      decision: "Deny",
+      reason: "Blocked destructive command.",
+      highlightLabel: "Block reason returned to agent",
+      highlightValue: "Blocked destructive command.",
+      latency: "6 ms",
+    },
+    migration: {
+      phase: "before-tool",
+      toolKind: "shell",
+      canonicalTool: "Tools.Shell",
+      cliArgs: '--event before-tool --tool shell --cmd "prisma migrate deploy"',
+      kind: "ask",
+      rule: "confirm-migrations",
+      decision: "Ask (fallback: Deny)",
+      reason: "Database schema push requires explicit approval.",
+      highlightLabel: "Cross-agent safety behavior",
+      highlightValue: "Prompts on Claude/Antigravity; fails closed to Deny on Codex/OpenCode.",
+      latency: "9 ms",
+    },
+    stop: {
+      phase: "before-stop",
+      toolKind: "beforeStop",
+      canonicalTool: "IfGitDiff(src/**)",
+      cliArgs: "--event before-stop",
+      kind: "continue",
+      rule: "no-debug-leftovers",
+      decision: "Continue (retry 1 / 5)",
+      reason: "Remove debug statements (console.log, debugger, .only) from src/ before finishing.",
+      highlightLabel: "Feedback injected back to agent",
+      highlightValue: "Remove debug statements (console.log, debugger, .only) from src/ before finishing.",
+      latency: "12 ms",
+    },
+  };
+
+  function evaluateCustomCommand(rawCmd) {
+    const cmd = rawCmd.trim();
+    if (!cmd) return null;
+
+    if (/\b(rm\s+-rf|git\s+push\s+(--force|-f)|git\s+reset\s+--hard|DROP\s+TABLE)\b/i.test(cmd)) {
+      return {
+        phase: "before-tool",
+        toolKind: "shell",
+        canonicalTool: "Tools.Shell",
+        cliArgs: `--event before-tool --tool shell --cmd ${JSON.stringify(cmd)}`,
+        kind: "deny",
+        rule: "no-destructive-shell",
+        decision: "Deny",
+        reason: "Blocked destructive command.",
+        highlightLabel: "Block reason returned to agent",
+        highlightValue: "Blocked destructive command.",
+        latency: "7 ms",
+      };
+    }
+
+    if (/\bgit\s+(commit|push)\b.*--no-verify\b/.test(cmd)) {
+      return {
+        phase: "before-tool",
+        toolKind: "shell",
+        canonicalTool: "Tools.Shell",
+        cliArgs: `--event before-tool --tool shell --cmd ${JSON.stringify(cmd)}`,
+        kind: "deny",
+        rule: "no-skip-verify",
+        decision: "Deny",
+        reason: "Blocked: do not bypass git hooks with --no-verify.",
+        highlightLabel: "Block reason returned to agent",
+        highlightValue: "Blocked: do not bypass git hooks with --no-verify.",
+        latency: "7 ms",
+      };
+    }
+
+    if (/\b(cat|less|head|tail|printenv)\b.*\.env\b/.test(cmd)) {
+      return {
+        phase: "before-tool",
+        toolKind: "shell",
+        canonicalTool: "Tools.Shell",
+        cliArgs: `--event before-tool --tool shell --cmd ${JSON.stringify(cmd)}`,
+        kind: "deny",
+        rule: "protect-secrets",
+        decision: "Deny",
+        reason: "Access to secret files is restricted.",
+        highlightLabel: "Block reason returned to agent",
+        highlightValue: "Access to secret files is restricted.",
+        latency: "8 ms",
+      };
+    }
+
+    if (/^\s*(npm|yarn)\s+/.test(cmd)) {
+      const rewritten = cmd.replace(/^\s*(npm|yarn)\s+/, "pnpm ");
+      return {
+        phase: "before-tool",
+        toolKind: "shell",
+        canonicalTool: "Tools.Shell",
+        cliArgs: `--event before-tool --tool shell --cmd ${JSON.stringify(cmd)}`,
+        kind: "rewrite",
+        rule: "enforce-pnpm",
+        decision: "Allow (command rewritten)",
+        highlightLabel: "Rewritten command",
+        highlightValue: rewritten,
+        rewritten,
+        latency: "8 ms",
+      };
+    }
+
+    if (/\b(prisma\s+migrate\s+deploy|drizzle-kit\s+push)\b/.test(cmd)) {
+      return {
+        phase: "before-tool",
+        toolKind: "shell",
+        canonicalTool: "Tools.Shell",
+        cliArgs: `--event before-tool --tool shell --cmd ${JSON.stringify(cmd)}`,
+        kind: "ask",
+        rule: "confirm-migrations",
+        decision: "Ask (fallback: Deny)",
+        reason: "Database schema push requires explicit approval.",
+        highlightLabel: "Cross-agent safety behavior",
+        highlightValue: "Prompts on Claude/Antigravity; fails closed to Deny on Codex/OpenCode.",
+        latency: "9 ms",
+      };
+    }
+
+    return {
+      phase: "before-tool",
+      toolKind: "shell",
+      canonicalTool: "Tools.Shell",
+      cliArgs: `--event before-tool --tool shell --cmd ${JSON.stringify(cmd)}`,
+      kind: "allow",
+      rule: "(none)",
+      decision: "Allow",
+      highlightLabel: "Result",
+      highlightValue: "No blocking rule matched; command executes normally.",
+      latency: "6 ms",
+    };
+  }
+
+  const FORMAT_CONFIGS = {
+    ts: {
+      filename: "prompt-patrol.config.ts",
+      code: `import {
+  rules, Rule, and, or,
+  IfTool, IfGitBranch, IfGitDiff, IfExec,
+  Tools, Actions, Context, sh,
+} from 'prompt-patrol';
+
+export default rules({
+  onError: 'fail-closed',
+  stop: { maxRetries: 5 },
+
+  BeforeTool: [
+    Rule({
+      id: 'protect-secrets',
+      criterion: or(
+        IfTool({ tool: [Tools.FileRead, Tools.FileWrite, Tools.FileEdit], path: ['**/.env*', '**/*.key'] }),
+        IfTool({ tool: Tools.Shell, command: /\\b(cat|less|head|tail|printenv)\\b.*\\.env\\b/ }),
+      ),
+      action: Actions.Deny('Access to secret files is restricted.'),
+    }),
+    Rule({
+      id: 'enforce-pnpm',
+      criterion: IfTool({ tool: Tools.Shell, command: /^\\s*(npm|yarn)\\s+/ }),
+      action: Actions.ReplaceCommand({ find: /^\\s*(npm|yarn)\\s+/, replace: 'pnpm ' }),
+    }),
+  ],
+
+  AfterTool: [
+    Rule({
+      id: 'auto-format',
+      criterion: IfTool({ tool: [Tools.FileWrite, Tools.FileEdit], path: '**/*.{ts,tsx,js,jsx}' }),
+      action: Actions.Shell(sh\`pnpm biome format --write \${Context.FilePath}\`),
+    }),
+  ],
+
+  BeforeStop: [
+    Rule({
+      id: 'require-typecheck',
+      criterion: and(
+        IfGitDiff({ files: 'src/**' }),
+        IfExec(['pnpm', 'typecheck'], { expectExitCode: 'non-zero' }),
+      ),
+      action: Actions.Continue(\`Typecheck failed:\\n\${Context.LastExecOutput}\`),
+    }),
+  ],
+});`,
+    },
+    py: {
+      filename: "prompt-patrol.config.py",
+      code: `import re
+from prompt_patrol import (
+    Actions, Context, IfExec, IfGitDiff, IfTool,
+    Rule, Tools, and_, or_, rules, sh,
+)
+
+policy = rules(
+    on_error="fail-closed",
+    stop={"max_retries": 5},
+    BeforeTool=[
+        Rule(
+            id="protect-secrets",
+            criterion=or_(
+                IfTool(
+                    tool=[Tools.FileRead, Tools.FileWrite, Tools.FileEdit],
+                    path=["**/.env*", "**/*.key"],
+                ),
+                IfTool(tool=Tools.Shell, command=re.compile(r"\\b(cat|less|head|tail|printenv)\\b.*\\.env\\b")),
+            ),
+            action=Actions.Deny("Access to secret files is restricted."),
+        ),
+        Rule(
+            id="enforce-uv",
+            criterion=IfTool(tool=Tools.Shell, command=re.compile(r"^\\s*pip3?\\s+install\\s+")),
+            action=Actions.ReplaceCommand(find=re.compile(r"^\\s*pip3?\\s+install\\s+"), replace="uv add "),
+        ),
+    ],
+    AfterTool=[
+        Rule(
+            id="auto-format-py",
+            criterion=IfTool(tool=[Tools.FileWrite, Tools.FileEdit], path="**/*.py"),
+            action=Actions.Shell(sh("ruff", "format", Context.FilePath)),
+        ),
+    ],
+    BeforeStop=[
+        Rule(
+            id="require-ruff-pass",
+            criterion=and_(
+                IfGitDiff(files="src/**/*.py"),
+                IfExec(["ruff", "check", "src"], expect_exit_code="non-zero"),
+            ),
+            action=Actions.Continue(f"Ruff check failed:\\n{Context.LastExecOutput}"),
+        ),
+    ],
+)`,
+    },
+    toml: {
+      filename: "prompt-patrol.config.toml",
+      code: `#:schema ./.prompt-patrol/policy.ir.schema.json
+version = 1
+onError = "fail-closed"
+
+[stop]
+maxRetries = 5
+
+[[BeforeTool]]
+id = "no-destructive-shell"
+enabled = true
+
+[BeforeTool.criterion]
+type = "ifTool"
+tools = [{ kind = "shell" }]
+command = { kind = "regex", pattern = '\\b(rm\\s+-rf|git\\s+push\\s+(--force|-f))\\b', flags = "i" }
+
+[BeforeTool.action]
+type = "deny"
+reason = "Blocked destructive command."
+
+[[AfterTool]]
+id = "rustfmt-on-edit"
+enabled = true
+
+[AfterTool.criterion]
+type = "ifTool"
+tools = [{ kind = "fileWrite" }, { kind = "fileEdit" }]
+path = { kind = "globs", patterns = ["**/*.rs"] }
+
+[AfterTool.action]
+type = "shell"
+argv = ["rustfmt", "\${{pp:file_path}}"]
+
+[[BeforeStop]]
+id = "no-rust-debug-macros"
+enabled = true
+
+[BeforeStop.criterion]
+type = "ifGitDiff"
+files = { kind = "globs", patterns = ["src/**/*.rs", "crates/**/*.rs"] }
+addedLines = { kind = "regex", pattern = '\\b(dbg!|todo!|unimplemented!)\\(', flags = "" }
+
+[BeforeStop.action]
+type = "continue"
+reason = "Remove debug/placeholder macros before finishing."`,
+    },
+    yaml: {
+      filename: "prompt-patrol.config.yaml",
+      code: `# yaml-language-server: $schema=./.prompt-patrol/policy.ir.schema.json
+version: 1
+onError: fail-closed
+stop:
+  maxRetries: 5
+
+BeforeTool:
+  - id: protect-secrets
+    criterion:
+      type: ifTool
+      tools:
+        - kind: fileRead
+        - kind: fileWrite
+        - kind: fileEdit
+      path:
+        kind: globs
+        patterns: ['**/.env*', '**/*.pem', '**/*.key']
+    action:
+      type: deny
+      reason: Access to secret files is restricted.
+
+  - id: enforce-pnpm
+    criterion:
+      type: ifTool
+      tools: [{ kind: shell }]
+      command:
+        kind: regex
+        pattern: '^\\s*(npm|yarn)\\s+'
+    action:
+      type: replaceCommand
+      find: { kind: regex, pattern: '^\\s*(npm|yarn)\\s+' }
+      replace: 'pnpm '
+
+AfterTool:
+  - id: audit-log
+    criterion:
+      type: ifTool
+      tools: [{ kind: any }]
+    action:
+      type: log
+      path: .prompt-patrol/audit.jsonl`,
+    },
+    json: {
+      filename: "prompt-patrol.config.json",
+      code: `{
+  "$schema": "./.prompt-patrol/policy.ir.schema.json",
+  "version": 1,
+  "onError": "fail-closed",
+  "stop": { "maxRetries": 5 },
+  "BeforeTool": [
+    {
+      "id": "enforce-pnpm",
+      "criterion": {
+        "type": "ifTool",
+        "tools": [{ "kind": "shell" }],
+        "command": { "kind": "regex", "pattern": "^\\\\s*(npm|yarn)\\\\s+" }
+      },
+      "action": {
+        "type": "replaceCommand",
+        "find": { "kind": "regex", "pattern": "^\\\\s*(npm|yarn)\\\\s+" },
+        "replace": "pnpm "
+      }
+    }
+  ],
+  "AfterTool": [
+    {
+      "id": "audit-log",
+      "criterion": { "type": "ifTool", "tools": [{ "kind": "any" }] },
+      "action": { "type": "log", "path": ".prompt-patrol/audit.jsonl" }
+    }
+  ]
+}`,
+    },
+  };
+
+  const RECIPES = [
+    {
+      id: "enforce-pnpm",
+      phase: "BeforeTool",
+      badgeClass: "badge-rewrite",
+      title: "Auto-rewrite npm or yarn to pnpm",
+      desc: "Silently rewrites commands in flight instead of rejecting them and burning an extra LLM turn.",
+      code: `Rule({
+  id: 'enforce-pnpm',
+  criterion: IfTool({
+    tool: Tools.Shell,
+    command: /^\\s*(npm|yarn)\\s+/,
+  }),
+  action: Actions.ReplaceCommand({
+    find: /^\\s*(npm|yarn)\\s+/,
+    replace: 'pnpm ',
+  }),
+})`,
+    },
+    {
+      id: "no-edits-on-main",
+      phase: "BeforeTool",
+      badgeClass: "badge-deny",
+      title: "Block edits and commits on main",
+      desc: "Forces every coding agent to create a feature branch or git worktree before modifying source code.",
+      code: `Rule({
+  id: 'no-edits-on-main',
+  criterion: and(
+    IfGitBranch(/^(main|master)$/),
+    or(
+      IfTool({ tool: [Tools.FileWrite, Tools.FileEdit] }),
+      IfTool({ tool: Tools.Shell, command: /\\bgit\\s+commit\\b/ }),
+    ),
+  ),
+  action: Actions.Deny('Create a feature branch first.'),
+})`,
+    },
+    {
+      id: "guard-mcp",
+      phase: "BeforeTool",
+      badgeClass: "badge-ask",
+      title: "Require approval for MCP SQL tools",
+      desc: "Targets specific MCP servers and tools uniformly across agents, failing closed when ask is unsupported.",
+      code: `Rule({
+  id: 'confirm-prod-db-mcp',
+  criterion: IfTool({
+    tool: Tools.Mcp('postgres', 'execute_sql'),
+  }),
+  action: Actions.Ask('SQL via postgres MCP needs approval.'),
+})`,
+    },
+    {
+      id: "auto-format",
+      phase: "AfterTool",
+      badgeClass: "badge-allow",
+      title: "Format edited files immediately",
+      desc: "Runs your formatter right after every edit using shell-safe argument escaping via sh.",
+      code: `Rule({
+  id: 'auto-format',
+  criterion: IfTool({
+    tool: [Tools.FileWrite, Tools.FileEdit],
+    path: '**/*.{ts,tsx,js,jsx,json}',
+  }),
+  action: Actions.Shell(
+    sh\`pnpm biome format --write \${Context.FilePath}\`,
+  ),
+})`,
+    },
+    {
+      id: "replace-fetch",
+      phase: "AfterTool",
+      badgeClass: "badge-rewrite",
+      title: "Replace raw fetch with apiFetch",
+      desc: "Automatically migrates deprecated calls on disk after an agent writes or edits client files.",
+      code: `Rule({
+  id: 'replace-raw-fetch',
+  criterion: IfTool({
+    tool: [Tools.FileWrite, Tools.FileEdit],
+    path: 'src/client/**/*.{ts,tsx}',
+  }),
+  action: Actions.FindAndReplace({
+    file: Context.FilePath,
+    find: /\\bfetch\\(/g,
+    replace: 'apiFetch(',
+  }),
+})`,
+    },
+    {
+      id: "stop-typecheck",
+      phase: "BeforeStop",
+      badgeClass: "badge-continue",
+      title: "Require clean typecheck before stopping",
+      desc: "Runs typecheck only when src/ changed and bounces exact stderr output back to the agent.",
+      code: `Rule({
+  id: 'require-typecheck',
+  criterion: and(
+    IfGitDiff({ files: 'src/**' }),
+    IfExec(['pnpm', 'typecheck'], {
+      expectExitCode: 'non-zero',
+    }),
+  ),
+  action: Actions.Continue(
+    \`Fix type errors:\\n\${Context.LastExecOutput}\`,
+  ),
+})`,
+    },
+  ];
+
+  const LADDER_DATA = {
+    4: {
+      kicker: "Level 4 · Deterministic prevention",
+      title: "Block or rewrite before the tool ever executes.",
+      body: "Choose Level 4 for hard safety walls, forbidden files, protected branches, wrong package managers, or mistakes the model repeatedly ignores. Prefer ReplaceCommand over Deny when an automatic rewrite is unambiguous.",
+      code: `Rule({
+  id: 'lock-generated-files',
+  criterion: IfTool({
+    tool: [Tools.FileWrite, Tools.FileEdit],
+    path: 'src/generated/**',
+  }),
+  action: Actions.Deny('Do not edit generated files directly; run \`pnpm codegen\` instead.'),
+})`,
+      checks: [
+        "Positive check: edit src/generated/api.ts -> Deny [lock-generated-files]",
+        "Negative check: edit src/api/client.ts -> Allow (no false positive)",
+      ],
+    },
+    3: {
+      kicker: "Level 3 · Post-action verification",
+      title: "Auto-format after edits or gate completion at BeforeStop.",
+      body: "Use Level 3 when an agent should stay free to write code, then have deterministic checks verify the resulting diff, run formatters, or catch debug leftovers before the turn ends.",
+      code: `Rule({
+  id: 'no-debug-leftovers',
+  criterion: IfGitDiff({
+    files: 'src/**/*.{ts,tsx}',
+    addedLines: /\\b(console\\.log|debugger|\\.only\\()\\b/,
+  }),
+  action: Actions.Continue('Remove debug statements from src/ before finishing.'),
+})`,
+      checks: [
+        "Positive check: diff adds console.log in src/app.ts -> Continue [no-debug-leftovers]",
+        "Negative check: diff adds console.log in scripts/seed.ts -> Allow (scoped to src/)",
+      ],
+    },
+    2: {
+      kicker: "Level 2 · Scoped just-in-time context",
+      title: "Inject concise workflow reminders without repeating every turn.",
+      body: "When a rule requires multi-step judgment rather than a regex, /pp:learn uses IfInvocation({ firstOnly: true }) or a scoped skill so guidance arrives once without polluting every tool call.",
+      code: `Rule({
+  id: 'remind-targeted-tests',
+  criterion: IfInvocation({ firstOnly: true }),
+  action: Actions.Inject('Run targeted unit tests after editing core modules.'),
+})`,
+      checks: [
+        "Positive check: invocation #1 -> Inject [remind-targeted-tests]",
+        "Negative check: invocation #2 -> Allow (does not spam subsequent tool rounds)",
+      ],
+    },
+    1: {
+      kicker: "Level 1 · Semantic taste and architecture",
+      title: "Keep purely subjective conventions in AGENTS.md.",
+      body: "If a mistake cannot be checked deterministically by a tool payload, git diff, or script, /pp:learn refuses to invent a brittle regex and proposes a crisp 1 to 2 line addition to AGENTS.md instead.",
+      code: `# AGENTS.md
+- Prefer small, composable domain helpers over deep class hierarchies.`,
+      checks: [
+        "Harness check: avoids brittle false-positive hooks on subjective code style",
+        "Prompt stays concise: deterministic rules stay out of AGENTS.md",
+      ],
+    },
+  };
+
+  // State
+  let currentAgent = "claude";
+  let currentScenarioKey = "rewrite";
+  let customScenario = null;
+
+  // Mobile menu toggle
+  const menuBtn = document.getElementById("mobile-menu-toggle");
+  const mobileMenu = document.getElementById("mobile-menu");
+  if (menuBtn && mobileMenu) {
+    menuBtn.addEventListener("click", () => {
+      const expanded = menuBtn.getAttribute("aria-expanded") === "true";
+      menuBtn.setAttribute("aria-expanded", String(!expanded));
+      mobileMenu.hidden = expanded;
+    });
+    mobileMenu.querySelectorAll("a").forEach((link) => {
+      link.addEventListener("click", () => {
+        menuBtn.setAttribute("aria-expanded", "false");
+        mobileMenu.hidden = true;
+      });
+    });
+  }
+
+  // Install tabs
+  const installCmdEl = document.getElementById("install-cmd");
+  document.querySelectorAll("[data-install]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const key = btn.getAttribute("data-install");
+      if (!key || !INSTALL_COMMANDS[key]) return;
+      document.querySelectorAll("[data-install]").forEach((b) => {
+        b.classList.toggle("is-active", b === btn);
+        b.setAttribute("aria-selected", String(b === btn));
+      });
+      installCmdEl.textContent = INSTALL_COMMANDS[key];
+    });
+  });
+
+  // Simulator rendering
+  const simStatusDot = document.getElementById("sim-status-dot");
+  const simTitle = document.getElementById("sim-title");
+  const simLatency = document.getElementById("sim-latency");
+  const simCliCommand = document.getElementById("sim-cli-command");
+  const simDecision = document.getElementById("sim-decision");
+  const simRule = document.getElementById("sim-rule");
+  const simTool = document.getElementById("sim-tool");
+  const simHighlightLabel = document.getElementById("sim-highlight-label");
+  const simHighlightValue = document.getElementById("sim-highlight-value");
+  const simWireJson = document.getElementById("sim-wire-json");
+
+  function renderSimulator() {
+    const sc = customScenario || PRESET_SCENARIOS[currentScenarioKey];
+    const nativeTool = AGENT_NATIVE_TOOL[currentAgent][sc.toolKind] || "Tool";
+    const wire = buildWireJson(currentAgent, sc);
+
+    simStatusDot.className = "status-dot";
+    if (sc.kind === "deny") simStatusDot.classList.add("is-deny");
+    else if (sc.kind === "ask") simStatusDot.classList.add(currentAgent === "codex" || currentAgent === "opencode" ? "is-deny" : "is-ask");
+    else if (sc.kind === "rewrite") simStatusDot.classList.add("is-rewrite");
+    else if (sc.kind === "continue") simStatusDot.classList.add("is-continue");
+
+    simTitle.textContent = `simulate (${currentAgent} / ${sc.phase})`;
+    simLatency.textContent = sc.latency;
+    simCliCommand.textContent = `prompt-patrol simulate --agent ${currentAgent} ${sc.cliArgs}`;
+
+    if (sc.kind === "ask" && (currentAgent === "codex" || currentAgent === "opencode")) {
+      simDecision.textContent = `Deny (ask fallback on ${currentAgent})`;
+    } else {
+      simDecision.textContent = sc.decision;
+    }
+
+    simRule.textContent = sc.rule;
+    simTool.textContent = `${nativeTool} -> ${sc.canonicalTool}`;
+    simHighlightLabel.textContent = sc.highlightLabel;
+    simHighlightValue.textContent = sc.highlightValue;
+    simWireJson.textContent = JSON.stringify(wire, null, 2);
+  }
+
+  document.querySelectorAll("[data-sim-agent]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      currentAgent = btn.getAttribute("data-sim-agent") || "claude";
+      document.querySelectorAll("[data-sim-agent]").forEach((b) => {
+        b.classList.toggle("is-active", b === btn);
+        b.setAttribute("aria-selected", String(b === btn));
+      });
+      renderSimulator();
+    });
+  });
+
+  document.querySelectorAll("[data-scenario]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      customScenario = null;
+      currentScenarioKey = btn.getAttribute("data-scenario") || "rewrite";
+      document.querySelectorAll("[data-scenario]").forEach((b) => {
+        b.classList.toggle("is-active", b === btn);
+      });
+      renderSimulator();
+    });
+  });
+
+  const customInput = document.getElementById("custom-cmd-input");
+  const customRunBtn = document.getElementById("run-custom-cmd");
+  function triggerCustomEval() {
+    if (!customInput) return;
+    const evaluated = evaluateCustomCommand(customInput.value);
+    if (!evaluated) return;
+    customScenario = evaluated;
+    document.querySelectorAll("[data-scenario]").forEach((b) => b.classList.remove("is-active"));
+    renderSimulator();
+  }
+  if (customRunBtn) customRunBtn.addEventListener("click", triggerCustomEval);
+  if (customInput) {
+    customInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        triggerCustomEval();
+      }
+    });
+  }
+
+  // 5-Format Switcher
+  const formatCodeEl = document.getElementById("format-code");
+  const formatFilenameEl = document.getElementById("format-filename");
+  function renderFormat(fmt) {
+    const entry = FORMAT_CONFIGS[fmt] || FORMAT_CONFIGS.ts;
+    formatFilenameEl.textContent = entry.filename;
+    formatCodeEl.textContent = entry.code;
+  }
+  document.querySelectorAll("[data-format]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const fmt = btn.getAttribute("data-format") || "ts";
+      document.querySelectorAll("[data-format]").forEach((b) => {
+        b.classList.toggle("is-active", b === btn);
+        b.setAttribute("aria-selected", String(b === btn));
+      });
+      renderFormat(fmt);
+    });
+  });
+
+  // Recipe Gallery
+  const recipeGrid = document.getElementById("recipe-grid");
+  function renderRecipes(filter) {
+    const items = filter === "all" ? RECIPES : RECIPES.filter((r) => r.phase === filter);
+    recipeGrid.innerHTML = "";
+    items.forEach((r) => {
+      const card = document.createElement("article");
+      card.className = "recipe-card";
+      card.innerHTML = `
+        <div>
+          <div class="recipe-top">
+            <h3 class="recipe-title">${escapeHtml(r.title)}</h3>
+            <span class="badge ${r.badgeClass}">${escapeHtml(r.phase)}</span>
+          </div>
+          <p class="recipe-desc">${escapeHtml(r.desc)}</p>
+        </div>
+        <div class="recipe-code-wrap">
+          <pre class="code-pre"><code>${escapeHtml(r.code)}</code></pre>
+        </div>
+      `;
+      recipeGrid.appendChild(card);
+    });
+  }
+  document.querySelectorAll("[data-recipe-filter]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const filter = btn.getAttribute("data-recipe-filter") || "all";
+      document.querySelectorAll("[data-recipe-filter]").forEach((b) => {
+        b.classList.toggle("is-active", b === btn);
+        b.setAttribute("aria-selected", String(b === btn));
+      });
+      renderRecipes(filter);
+    });
+  });
+
+  // /pp:learn Escalation Ladder
+  const ladderKicker = document.getElementById("ladder-kicker");
+  const ladderTitle = document.getElementById("ladder-title");
+  const ladderBody = document.getElementById("ladder-body");
+  const ladderCode = document.getElementById("ladder-code");
+  const ladderVerify = document.getElementById("ladder-verify");
+
+  function renderLadder(level) {
+    const item = LADDER_DATA[level] || LADDER_DATA[4];
+    ladderKicker.textContent = item.kicker;
+    ladderTitle.textContent = item.title;
+    ladderBody.textContent = item.body;
+    ladderCode.textContent = item.code;
+    ladderVerify.innerHTML = item.checks
+      .map(
+        (line) =>
+          `<div class="verify-row"><span class="verify-pass">PASS</span><span>${escapeHtml(line)}</span></div>`
+      )
+      .join("");
+  }
+
+  document.querySelectorAll("[data-ladder]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const level = Number(btn.getAttribute("data-ladder") || "4");
+      document.querySelectorAll("[data-ladder]").forEach((b) => {
+        b.classList.toggle("is-active", b === btn);
+        b.setAttribute("aria-selected", String(b === btn));
+      });
+      renderLadder(level);
+    });
+  });
+
+  // Copy buttons
+  document.querySelectorAll("[data-copy-target]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const targetId = btn.getAttribute("data-copy-target");
+      const target = targetId ? document.getElementById(targetId) : null;
+      if (!target) return;
+      try {
+        await navigator.clipboard.writeText(target.textContent || "");
+        const prev = btn.textContent;
+        btn.textContent = "Copied";
+        setTimeout(() => {
+          btn.textContent = prev;
+        }, 1600);
+      } catch {
+        // Fallback if clipboard API unavailable
+      }
+    });
+  });
+
+  function escapeHtml(str) {
+    return str
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;");
+  }
+
+  // Initial renders
+  renderSimulator();
+  renderFormat("ts");
+  renderRecipes("all");
+  renderLadder(4);
+})();
