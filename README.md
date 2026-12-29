@@ -10,7 +10,6 @@ Write your rules **once** in TypeScript, Python, TOML, YAML, or JSON (`prompt-pa
 - **TypeScript, Python, TOML, YAML, or JSON configs:** author typed rules in TypeScript or Python with zero packages installed in your repo, or use native TOML/YAML/JSON with JSON Schema autocomplete and no external runtime required.
 - **Full agent lifecycle:** hook into `SessionStart`, `PreInvocation`, `BeforeTool`, `AfterTool`, `PostInvocation`, and `BeforeStop` (with automatic retry caps).
 - **Everyday utilities included:** test rules offline (`simulate`), search & summarize cross-agent audit logs (`audit`), check setup health (`doctor`), and turn mistakes into verified rules with the built-in `/pp:learn` skill (auto-installed and auto-updated, opt out with `--no-skills`).
-- **Workspace-only:** rules, hooks, audit logs, and skills stay neatly inside each repository.
 
 ---
 
@@ -198,7 +197,7 @@ Full examples in all five formats:
 | [**Recipes & Troubleshooting**](./docs/recipes.md) | Copy-paste rules for common workflows (secrets, package managers, formatting, MCP guards, stop gates, custom scripts) and fixes for common gotchas |
 | [**Configuration & Rule DSL**](./docs/configuration.md) | Complete reference for phases, criteria, actions, `Context.*` variables, argv-safe `sh`, and rule evaluation order |
 | [**Agent Integrations**](./docs/agents.md) | Hook locations, tool mappings, capability matrix, and tips for Claude Code, Codex CLI (including git worktrees), Antigravity, and OpenCode |
-| [**Built-in Skills & `/pp:learn`**](./docs/skills.md) | Turning conversation corrections into verified rules with `/pp:learn`, repo-only skill layout, `--no-skills`, and safe auto-updates |
+| [**Built-in Skills & `/pp:learn`**](./docs/skills.md) | Turning conversation corrections into verified rules with `/pp:learn`, skill layout, `--no-skills`, and safe auto-updates |
 | [**CLI Reference**](./docs/cli-reference.md) | Every command (`init`, `install`, `uninstall`, `sync`, `simulate`, `audit`, `skills`, `schema`, `doctor`, `sdk-path`), flags, and environment variables |
 | [**Multi-Vendor Releasing**](./docs/releasing.md) | Automated `release-please` PRs, `release-vendors.json` toggles, and zero-PAT publishing to GitHub Releases (`.deb`/`.rpm` + installers), self-hosted Homebrew & Scoop, Nix Flake, npm, PyPI, and crates.io |
 | [**JSON Schema**](./schemas/policy.ir.schema.json) | Schema for editor validation and authoring YAML/JSON configs |

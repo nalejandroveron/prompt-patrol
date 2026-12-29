@@ -1,6 +1,6 @@
 # Built-in Skills & `/pp:learn`
 
-`prompt-patrol` ships an embedded registry of workspace-local agent skills that install automatically alongside your hooks (unless you opt out with `--no-skills`).
+`prompt-patrol` ships an embedded registry of agent skills that install automatically alongside your hooks (unless you opt out with `--no-skills`).
 
 ## `/pp:learn` — Turn Corrections into Verified Guardrails
 
@@ -27,9 +27,7 @@ See the full skill source in [`skills/pp-learn/SKILL.md`](../skills/pp-learn/SKI
 
 ---
 
-## Repo-Only Layout
-
-All skills are strictly workspace-contained:
+## Skill Layout
 
 - **Canonical path:** `.agents/skills/pp-learn/SKILL.md` — discovered natively by **Antigravity**, **Codex**, and **OpenCode**.
 - **Claude Code link:** `.claude/skills/pp-learn` — relative symlink to `../../.agents/skills/pp-learn` (falls back to a managed copy on platforms without symlink support).

@@ -51,8 +51,6 @@ prompt-patrol --version
 
 ## 2. Initialize a Workspace
 
-`prompt-patrol` is strictly **workspace-scoped** — configs, hooks, audit logs, and built-in skills live inside each repository rather than globally.
-
 Inside any repository root:
 
 ```bash
