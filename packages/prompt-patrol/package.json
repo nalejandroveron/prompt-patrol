@@ -1,6 +1,6 @@
 {
   "name": "prompt-patrol",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Cross-agent hook router CLI and TypeScript DSL for Claude Code, Codex CLI, Antigravity, and OpenCode",
   "license": "MIT",
   "repository": {
