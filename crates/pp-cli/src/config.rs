@@ -10,6 +10,8 @@ const CONFIG_CANDIDATES: &[&str] = &[
     "prompt-patrol.config.mts",
     "prompt-patrol.config.mjs",
     "prompt-patrol.config.js",
+    "prompt-patrol.config.py",
+    "prompt-patrol.config.toml",
     "prompt-patrol.config.yaml",
     "prompt-patrol.config.yml",
     "prompt-patrol.config.json",
@@ -18,6 +20,8 @@ const CONFIG_CANDIDATES: &[&str] = &[
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConfigFormat {
     TypeScript,
+    Python,
+    Toml,
     Json,
     Yaml,
 }
@@ -30,10 +34,12 @@ impl ConfigFormat {
             .map(|e| e.to_ascii_lowercase());
         match ext.as_deref() {
             Some("ts" | "mts" | "mjs" | "js") => Ok(Self::TypeScript),
+            Some("py") => Ok(Self::Python),
+            Some("toml") => Ok(Self::Toml),
             Some("json") => Ok(Self::Json),
             Some("yaml" | "yml") => Ok(Self::Yaml),
             other => bail!(
-                "unsupported config extension {:?} for {} (expected .ts, .mts, .mjs, .js, .json, .yaml, or .yml)",
+                "unsupported config extension {:?} for {} (expected .ts, .mts, .mjs, .js, .py, .toml, .json, .yaml, or .yml)",
                 other.unwrap_or(""),
                 path.display()
             ),
@@ -43,6 +49,8 @@ impl ConfigFormat {
     pub fn as_str(&self) -> &'static str {
         match self {
             Self::TypeScript => "ts/js",
+            Self::Python => "python",
+            Self::Toml => "toml",
             Self::Json => "json",
             Self::Yaml => "yaml",
         }
@@ -255,6 +263,10 @@ pub fn resolve_runtime_bin(name: &str) -> Option<PathBuf> {
                     }
                 }
             }
+            "python3" | "python" => {
+                fallbacks.push(home.join(format!(".pyenv/shims/{name}")));
+                fallbacks.push(home.join(format!(".local/bin/{name}")));
+            }
             _ => {}
         }
     }
@@ -263,6 +275,25 @@ pub fn resolve_runtime_bin(name: &str) -> Option<PathBuf> {
     fallbacks.push(PathBuf::from(format!("/usr/bin/{name}")));
 
     fallbacks.into_iter().find(|p| p.is_file())
+}
+
+pub fn detect_available_python_runtime() -> Option<String> {
+    for bin in ["python3", "python"] {
+        if let Some(path) = resolve_runtime_bin(bin) {
+            if let Ok(out) = Command::new(&path).arg("--version").output() {
+                if out.status.success() {
+                    let ver = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                    let ver = if ver.is_empty() {
+                        String::from_utf8_lossy(&out.stderr).trim().to_string()
+                    } else {
+                        ver
+                    };
+                    return Some(format!("{ver} [{}]", path.display()));
+                }
+            }
+        }
+    }
+    None
 }
 
 pub fn detect_available_runtimes() -> Vec<String> {
@@ -385,8 +416,121 @@ pub fn compile_ts_config(config_path: &Path, ir_path: &Path) -> Result<PolicyIr>
     Ok(ir)
 }
 
-/// Parse a native JSON or YAML policy config directly in Rust (no JS runtime required).
-pub fn compile_data_config(config_path: &Path, format: ConfigFormat, ir_path: &Path) -> Result<PolicyIr> {
+const PYTHON_RUNNER: &str = r#"
+import importlib.util
+import json
+import sys
+
+target = sys.argv[1]
+spec = importlib.util.spec_from_file_location("prompt_patrol_user_config", target)
+if spec is None or spec.loader is None:
+    sys.stderr.write(f"Failed to load Python config from {target}\n")
+    sys.exit(1)
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+
+policy = None
+for attr in ("policy", "config", "default"):
+    if hasattr(mod, attr):
+        policy = getattr(mod, attr)
+        break
+
+if callable(policy):
+    policy = policy()
+
+if not isinstance(policy, dict):
+    sys.stderr.write("Python config must define `policy = rules(...)` (or `config` / `default`)\n")
+    sys.exit(1)
+
+sys.stdout.write(json.dumps(policy, indent=2))
+"#;
+
+/// Compile a Python `prompt-patrol.config.py` into `.prompt-patrol/policy.ir.json`
+/// using `python3` / `python` with the embedded `prompt_patrol.py` SDK appended to `PYTHONPATH`.
+pub fn compile_python_config(config_path: &Path, ir_path: &Path) -> Result<PolicyIr> {
+    let abs_config = fs::canonicalize(config_path)
+        .with_context(|| format!("failed to resolve config path {}", config_path.display()))?;
+    let embedded = sdk::ensure_materialized_python_sdk()?;
+    let config_dir = abs_config.parent().unwrap_or_else(|| Path::new("."));
+
+    let mut errors = Vec::new();
+    let mut compiled_json: Option<String> = None;
+
+    for runtime in ["python3", "python"] {
+        let Some(runtime_path) = resolve_runtime_bin(runtime) else {
+            errors.push(format!(
+                "{runtime}: binary not found in PATH or standard install dirs"
+            ));
+            continue;
+        };
+
+        let mut cmd = Command::new(&runtime_path);
+        cmd.args(["-B", "-c", PYTHON_RUNNER])
+            .arg(&abs_config)
+            .current_dir(config_dir);
+
+        // Append embedded SDK dir to PYTHONPATH so local packages win if installed.
+        let mut py_paths = Vec::new();
+        if let Ok(existing) = std::env::var("PYTHONPATH") {
+            if !existing.is_empty() {
+                py_paths.extend(std::env::split_paths(&existing));
+            }
+        }
+        py_paths.push(embedded.python_path_dir.clone());
+        if let Ok(joined) = std::env::join_paths(py_paths) {
+            cmd.env("PYTHONPATH", joined);
+        }
+
+        match cmd.output() {
+            Ok(out) if out.status.success() => {
+                let stdout = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                if !stdout.is_empty() {
+                    compiled_json = Some(stdout);
+                    break;
+                }
+                errors.push(format!("{runtime}: produced empty output"));
+            }
+            Ok(out) => {
+                let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+                errors.push(format!(
+                    "{runtime} exited {}: {}",
+                    out.status.code().unwrap_or(-1),
+                    stderr
+                ));
+            }
+            Err(e) => {
+                errors.push(format!("{runtime}: {e}"));
+            }
+        }
+    }
+
+    let json_text = compiled_json.ok_or_else(|| {
+        anyhow!(
+            "failed to compile {} with python3 or python:\n  - {}",
+            abs_config.display(),
+            errors.join("\n  - ")
+        )
+    })?;
+
+    let mut ir: PolicyIr = serde_json::from_str(&json_text).with_context(|| {
+        format!(
+            "compiled output from {} is not valid PolicyIr",
+            abs_config.display()
+        )
+    })?;
+    ir.validate()
+        .map_err(|e| anyhow!("invalid policy IR: {e}"))?;
+
+    write_ir_cache(&mut ir, ir_path)?;
+    Ok(ir)
+}
+
+/// Parse a native JSON, YAML, or TOML policy config directly in Rust (no JS/Python runtime required).
+pub fn compile_data_config(
+    config_path: &Path,
+    format: ConfigFormat,
+    ir_path: &Path,
+) -> Result<PolicyIr> {
     let raw = fs::read_to_string(config_path)
         .with_context(|| format!("failed to read {}", config_path.display()))?;
     let mut ir: PolicyIr = match format {
@@ -394,7 +538,11 @@ pub fn compile_data_config(config_path: &Path, format: ConfigFormat, ir_path: &P
             .with_context(|| format!("invalid JSON policy in {}", config_path.display()))?,
         ConfigFormat::Yaml => serde_yaml_ng::from_str(&raw)
             .with_context(|| format!("invalid YAML policy in {}", config_path.display()))?,
-        ConfigFormat::TypeScript => unreachable!("compile_data_config called with TypeScript"),
+        ConfigFormat::Toml => toml::from_str(&raw)
+            .with_context(|| format!("invalid TOML policy in {}", config_path.display()))?,
+        ConfigFormat::TypeScript | ConfigFormat::Python => {
+            unreachable!("compile_data_config called with scripted format")
+        }
     };
     ir.validate()
         .map_err(|e| anyhow!("invalid policy IR in {}: {e}", config_path.display()))?;
@@ -403,11 +551,12 @@ pub fn compile_data_config(config_path: &Path, format: ConfigFormat, ir_path: &P
     Ok(ir)
 }
 
-/// Compile or parse any supported config file (`.ts`/`.js`, `.json`, `.yaml`/`.yml`) into the IR cache.
+/// Compile or parse any supported config file (`.ts`/`.js`, `.py`, `.toml`, `.json`, `.yaml`/`.yml`) into the IR cache.
 pub fn sync_config(config_path: &Path, ir_path: &Path) -> Result<PolicyIr> {
     match ConfigFormat::from_path(config_path)? {
         ConfigFormat::TypeScript => compile_ts_config(config_path, ir_path),
-        fmt @ (ConfigFormat::Json | ConfigFormat::Yaml) => {
+        ConfigFormat::Python => compile_python_config(config_path, ir_path),
+        fmt @ (ConfigFormat::Json | ConfigFormat::Yaml | ConfigFormat::Toml) => {
             compile_data_config(config_path, fmt, ir_path)
         }
     }

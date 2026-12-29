@@ -6,7 +6,8 @@ This guide gets `prompt-patrol` running in your repository in under two minutes 
 
 - **Rust toolchain** (`cargo` 1.85+) to install the `prompt-patrol` binary.
 - **For TypeScript configs (`prompt-patrol.config.ts`):** either [Bun](https://bun.sh) or Node.js `>= 22.6` (Node 24 recommended). You do **not** need `node_modules` or `package.json` in your repo — `prompt-patrol` bundles its TypeScript helpers inside the binary.
-- **For JSON / YAML configs (`prompt-patrol.config.json` / `.yaml`):** no JavaScript runtime needed at all.
+- **For Python configs (`prompt-patrol.config.py`):** `python3` (`>= 3.9`). You do **not** need `pip install` or a virtualenv — `prompt-patrol` bundles `prompt_patrol.py` inside the binary.
+- **For TOML / YAML / JSON configs (`prompt-patrol.config.{toml,yaml,json}`):** no JS or Python runtime needed at all.
 
 ## 1. Install the `prompt-patrol` Binary
 
@@ -35,11 +36,12 @@ Inside any repository root:
 prompt-patrol init --install --bin auto
 ```
 
-Prefer native JSON or YAML (no Bun/Node needed)?
+Prefer Python, or native TOML / YAML / JSON (no Bun/Node needed)?
 
 ```bash
+prompt-patrol init --format py --install --bin auto
+prompt-patrol init --format toml --install --bin auto
 prompt-patrol init --format yaml --install --bin auto
-# or
 prompt-patrol init --format json --install --bin auto
 ```
 
@@ -99,17 +101,21 @@ prompt-patrol simulate --agent opencode --event before-tool --tool shell --cmd "
 
 `simulate` runs in **dry-run mode** by default (no files edited, no audit log written, no shell actions executed). Pass `--apply` if you want to test side effects too.
 
-## 5. Editor Autocomplete in Non-JS Repos
+## 5. Editor Autocomplete Without Installing Packages
 
-Even without `node_modules/prompt-patrol`, `prompt-patrol sync` compiles `prompt-patrol.config.ts` automatically using the embedded SDK.
+Even without `node_modules/prompt-patrol` or `pip install`, `prompt-patrol sync` compiles `.ts` and `.py` configs automatically using its built-in SDKs.
 
-If you also want IDE TypeScript IntelliSense in a Rust/Python/Go repo, print the embedded SDK path:
+If you also want IDE IntelliSense in your editor:
 
 ```bash
-prompt-patrol sdk-path
+# TypeScript: print embedded index.ts path for tsconfig.json `paths`
+prompt-patrol sdk-path --lang ts
+
+# Python: print directory containing prompt_patrol.py for pyright / pylance extraPaths
+prompt-patrol sdk-path --lang python
 ```
 
-Then add a minimal `tsconfig.json` (or `jsconfig.json`) path mapping pointing `"prompt-patrol"` to that path, or switch to `prompt-patrol.config.yaml` / `.json` which automatically wires `.prompt-patrol/policy.ir.schema.json` for editor schema validation.
+Or use `prompt-patrol.config.toml` (`#:schema`), `.yaml` (`# yaml-language-server`), or `.json` (`$schema`), which wire `.prompt-patrol/policy.ir.schema.json` automatically for editor validation and autocomplete.
 
 ## 6. What to Commit vs `.gitignore`
 

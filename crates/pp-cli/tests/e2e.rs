@@ -1117,3 +1117,168 @@ fn skills_autoinstall_no_skills_opt_out_and_active_passive_auto_update() {
     assert!(child2.wait_with_output().unwrap().status.success());
     assert!(!ws_no_skills.path().join(".agents/skills/pp-learn").exists());
 }
+
+
+#[test]
+fn native_toml_config_works_without_js_or_python_runtime_and_validates_schema() {
+    let root = repo_root();
+    let schema_val: Value = serde_json::from_str(
+        &std::fs::read_to_string(root.join("schemas").join("policy.ir.schema.json")).unwrap(),
+    )
+    .unwrap();
+    let validator = jsonschema::validator_for(&schema_val).expect("compile JSON schema");
+
+    // 1. Checked-in TOML example parses and validates against JSON Schema
+    let example_toml_str =
+        std::fs::read_to_string(root.join("examples").join("prompt-patrol.config.toml")).unwrap();
+    let example_toml_val: Value = toml::from_str(&example_toml_str).unwrap();
+    if let Err(err) = validator.validate(&example_toml_val) {
+        panic!("examples/prompt-patrol.config.toml failed JSON Schema validation: {err}");
+    }
+
+    // 2. `init --format toml --install` works with empty PATH (zero external runtimes!)
+    let ws = tempfile::tempdir().unwrap();
+    let init_out = Command::new(bin_path())
+        .args(["init", "--format", "toml", "--install", "--no-skills"])
+        .current_dir(ws.path())
+        .env("PATH", "")
+        .output()
+        .unwrap();
+    assert!(
+        init_out.status.success(),
+        "init --format toml --install failed:\nstdout={}\nstderr={}",
+        String::from_utf8_lossy(&init_out.stdout),
+        String::from_utf8_lossy(&init_out.stderr)
+    );
+
+    let cfg_file = ws.path().join("prompt-patrol.config.toml");
+    let cfg_text = std::fs::read_to_string(&cfg_file).unwrap();
+    assert!(cfg_text.starts_with("#:schema ./.prompt-patrol/policy.ir.schema.json"));
+    assert!(ws.path().join(".prompt-patrol/policy.ir.json").is_file());
+    assert!(ws.path().join(".prompt-patrol/policy.ir.schema.json").is_file());
+
+    let parsed_val: Value = toml::from_str(&cfg_text).unwrap();
+    if let Err(err) = validator.validate(&parsed_val) {
+        panic!("scaffolded prompt-patrol.config.toml failed JSON Schema validation: {err}");
+    }
+
+    // 3. Live hook invocation denies destructive shell command using the TOML config
+    let mut child = Command::new(bin_path())
+        .args(["--agent", "claude", "--before-tool"])
+        .current_dir(ws.path())
+        .env("PATH", "")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let payload = serde_json::json!({
+        "session_id": "toml-1",
+        "cwd": ws.path().to_string_lossy(),
+        "tool_name": "Bash",
+        "tool_input": { "command": "rm -rf /" }
+    });
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(payload.to_string().as_bytes())
+        .unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert!(out.status.success());
+    let resp: Value = serde_json::from_str(String::from_utf8_lossy(&out.stdout).trim()).unwrap();
+    assert_eq!(resp["hookSpecificOutput"]["permissionDecision"], "deny");
+}
+
+#[test]
+fn python_config_compiles_zero_dep_under_minimal_path_and_enforces_rules() {
+    let root = repo_root();
+    let schema_val: Value = serde_json::from_str(
+        &std::fs::read_to_string(root.join("schemas").join("policy.ir.schema.json")).unwrap(),
+    )
+    .unwrap();
+    let validator = jsonschema::validator_for(&schema_val).expect("compile JSON schema");
+
+    // 1. Copy examples/prompt-patrol.config.py into an isolated dir with zero pip packages
+    let ws = tempfile::tempdir().unwrap();
+    let sdk_cache = tempfile::tempdir().unwrap();
+    let example_py =
+        std::fs::read_to_string(root.join("examples").join("prompt-patrol.config.py")).unwrap();
+    std::fs::write(ws.path().join("prompt-patrol.config.py"), example_py).unwrap();
+
+    let sync = Command::new(bin_path())
+        .arg("sync")
+        .current_dir(ws.path())
+        .env("PATH", "/usr/bin:/bin")
+        .env("PROMPT_PATROL_SDK_DIR", sdk_cache.path())
+        .output()
+        .unwrap();
+    assert!(
+        sync.status.success(),
+        "zero-dep python sync failed:\nstdout={}\nstderr={}",
+        String::from_utf8_lossy(&sync.stdout),
+        String::from_utf8_lossy(&sync.stderr)
+    );
+
+    let compiled_ir: Value = serde_json::from_str(
+        &std::fs::read_to_string(ws.path().join(".prompt-patrol/policy.ir.json")).unwrap(),
+    )
+    .unwrap();
+    if let Err(err) = validator.validate(&compiled_ir) {
+        panic!("compiled Python IR failed JSON Schema validation: {err}");
+    }
+
+    // 2. Verify live hook rewrites `pip install httpx` -> `uv add httpx` on Antigravity
+    let mut child = Command::new(bin_path())
+        .args(["--agent", "antigravity", "--before-tool"])
+        .current_dir(ws.path())
+        .env("PROMPT_PATROL_SDK_DIR", sdk_cache.path())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let payload = serde_json::json!({
+        "conversationId": "py-1",
+        "cwd": ws.path().to_string_lossy(),
+        "toolCall": {
+            "id": "tc-py",
+            "name": "run_command",
+            "args": { "CommandLine": "pip install httpx" }
+        }
+    });
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(payload.to_string().as_bytes())
+        .unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert!(out.status.success());
+    let resp: Value = serde_json::from_str(String::from_utf8_lossy(&out.stdout).trim()).unwrap();
+    assert_eq!(resp["decision"], "allow");
+    assert_eq!(resp["overwrite"]["CommandLine"], "uv add httpx");
+
+    // 3. Verify `init --format py --install` and `sdk-path --lang python`
+    let ws2 = tempfile::tempdir().unwrap();
+    let init_py = Command::new(bin_path())
+        .args(["init", "--format", "py", "--install", "--no-skills"])
+        .current_dir(ws2.path())
+        .env("PROMPT_PATROL_SDK_DIR", sdk_cache.path())
+        .output()
+        .unwrap();
+    assert!(
+        init_py.status.success(),
+        "init --format py failed: {}",
+        String::from_utf8_lossy(&init_py.stderr)
+    );
+    assert!(ws2.path().join("prompt-patrol.config.py").is_file());
+    assert!(ws2.path().join(".prompt-patrol/policy.ir.json").is_file());
+
+    let sdk_py = Command::new(bin_path())
+        .args(["sdk-path", "--lang", "python"])
+        .env("PROMPT_PATROL_SDK_DIR", sdk_cache.path())
+        .output()
+        .unwrap();
+    assert!(sdk_py.status.success());
+    let sdk_dir = std::path::PathBuf::from(String::from_utf8_lossy(&sdk_py.stdout).trim());
+    assert!(sdk_dir.join("prompt_patrol.py").is_file());
+}

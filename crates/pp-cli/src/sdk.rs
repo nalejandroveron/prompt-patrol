@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 /// Embedded TypeScript SDK sources compiled straight from `packages/prompt-patrol`
 /// so the standalone `prompt-patrol` binary can compile `prompt-patrol.config.ts` in any
-/// workspace (Python, Rust, Go, etc.) without `node_modules`.
+/// workspace without `node_modules`.
 const SDK_INDEX_TS: &str = include_str!("../../../packages/prompt-patrol/src/index.ts");
 const SDK_TYPES_TS: &str = include_str!("../../../packages/prompt-patrol/src/types.ts");
 const SDK_PACKAGE_JSON: &str = r#"{
@@ -18,11 +18,24 @@ const SDK_PACKAGE_JSON: &str = r#"{
 }
 "#;
 
+/// Embedded Python SDK compiled straight from `packages/prompt-patrol-py`
+/// so `prompt-patrol.config.py` works in any Python repo with zero `pip install`.
+const SDK_PYTHON_PY: &str = include_str!("../../../packages/prompt-patrol-py/prompt_patrol.py");
+
 #[derive(Debug, Clone)]
 pub struct MaterializedSdk {
     /// Directory containing `prompt-patrol/` (used as fallback `NODE_PATH` for Bun).
     pub node_path_dir: PathBuf,
     /// Direct path to `prompt-patrol/index.ts` (used by Node `module.registerHooks`).
+    pub entry_file: PathBuf,
+    pub fingerprint: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct MaterializedPythonSdk {
+    /// Directory containing `prompt_patrol.py` (appended to `PYTHONPATH`).
+    pub python_path_dir: PathBuf,
+    /// Direct path to `prompt_patrol.py`.
     pub entry_file: PathBuf,
     pub fingerprint: String,
 }
@@ -33,6 +46,13 @@ fn sdk_fingerprint() -> String {
     SDK_INDEX_TS.hash(&mut hasher);
     SDK_TYPES_TS.hash(&mut hasher);
     format!("v{}-{:016x}", env!("CARGO_PKG_VERSION"), hasher.finish())
+}
+
+fn python_sdk_fingerprint() -> String {
+    let mut hasher = DefaultHasher::new();
+    env!("CARGO_PKG_VERSION").hash(&mut hasher);
+    SDK_PYTHON_PY.hash(&mut hasher);
+    format!("py-v{}-{:016x}", env!("CARGO_PKG_VERSION"), hasher.finish())
 }
 
 fn sdk_base_dir() -> PathBuf {
@@ -52,9 +72,6 @@ fn sdk_base_dir() -> PathBuf {
 
 /// Ensure the embedded TypeScript SDK files exist on disk under:
 ///   `<sdk_base>/<fingerprint>/prompt-patrol/{package.json,index.ts,types.ts}`
-/// Intentionally outside any `node_modules/` path segment so Node 22.6+/24 native
-/// TypeScript type-stripping executes it directly without errors, while Bun resolves
-/// `import ... from 'prompt-patrol'` via `NODE_PATH=<sdk_base>/<fingerprint>`.
 pub fn ensure_materialized_sdk() -> Result<MaterializedSdk> {
     let fingerprint = sdk_fingerprint();
     let node_path_dir = sdk_base_dir().join(&fingerprint);
@@ -80,6 +97,37 @@ pub fn ensure_materialized_sdk() -> Result<MaterializedSdk> {
 
     Ok(MaterializedSdk {
         node_path_dir,
+        entry_file,
+        fingerprint,
+    })
+}
+
+/// Ensure the embedded Python SDK exists on disk under:
+///   `<sdk_base>/<py-fingerprint>/prompt_patrol.py`
+pub fn ensure_materialized_python_sdk() -> Result<MaterializedPythonSdk> {
+    let fingerprint = python_sdk_fingerprint();
+    let python_path_dir = sdk_base_dir().join(&fingerprint);
+    let entry_file = python_path_dir.join("prompt_patrol.py");
+
+    if entry_file.is_file() {
+        return Ok(MaterializedPythonSdk {
+            python_path_dir,
+            entry_file,
+            fingerprint,
+        });
+    }
+
+    fs::create_dir_all(&python_path_dir).with_context(|| {
+        format!(
+            "failed to create embedded Python SDK dir {}",
+            python_path_dir.display()
+        )
+    })?;
+
+    write_atomic(&entry_file, SDK_PYTHON_PY)?;
+
+    Ok(MaterializedPythonSdk {
+        python_path_dir,
         entry_file,
         fingerprint,
     })

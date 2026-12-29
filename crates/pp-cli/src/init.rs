@@ -10,6 +10,8 @@ use std::path::{Path, PathBuf};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InitFormat {
     Ts,
+    Py,
+    Toml,
     Json,
     Yaml,
 }
@@ -194,6 +196,8 @@ pub fn scaffold_workspace_config(
 ) -> Result<InitResult> {
     let filename = match format {
         InitFormat::Ts => "prompt-patrol.config.ts",
+        InitFormat::Py => "prompt-patrol.config.py",
+        InitFormat::Toml => "prompt-patrol.config.toml",
         InitFormat::Json => "prompt-patrol.config.json",
         InitFormat::Yaml => "prompt-patrol.config.yaml",
     };
@@ -225,6 +229,23 @@ pub fn scaffold_workspace_config(
         InitFormat::Ts => {
             fs::write(&config_path, TS_STARTER_TEMPLATE)?;
             None
+        }
+        InitFormat::Py => {
+            fs::write(&config_path, PY_STARTER_TEMPLATE)?;
+            None
+        }
+        InitFormat::Toml => {
+            let ir_path = workspace_root.join(".prompt-patrol").join("policy.ir.json");
+            let schema_path = write_schema_beside_ir(&ir_path)?;
+            let mut policy = default_starter_policy();
+            // TOML editors (Taplo / Even Better TOML) use the `#:schema` directive comment.
+            policy.schema = None;
+            let toml_body = toml::to_string_pretty(&policy)?;
+            let content = format!(
+                "#:schema ./.prompt-patrol/{SCHEMA_FILE_NAME}\n\n{toml_body}"
+            );
+            fs::write(&config_path, content)?;
+            Some(schema_path)
         }
         InitFormat::Json => {
             let ir_path = workspace_root.join(".prompt-patrol").join("policy.ir.json");
@@ -361,4 +382,108 @@ export default rules({
 
   BeforeStop: [],
 });
+"#;
+
+const PY_STARTER_TEMPLATE: &str = r#"import re
+from prompt_patrol import (
+    Actions,
+    Always,
+    IfGitBranch,
+    IfInvocation,
+    IfTool,
+    Rule,
+    Tools,
+    and_,
+    or_,
+    rules,
+)
+
+policy = rules(
+    on_error="fail-closed",
+    stop={"max_retries": 5},
+    SessionStart=[
+        Rule(
+            id="session-guidelines",
+            criterion=Always(),
+            action=Actions.Inject(
+                "Workspace policy is enforced by prompt-patrol: never edit secrets or push directly to main."
+            ),
+        ),
+    ],
+    PreInvocation=[
+        Rule(
+            id="turn-start-audit",
+            criterion=IfInvocation(first_only=True),
+            action=Actions.Log(".prompt-patrol/audit.jsonl"),
+        ),
+    ],
+    BeforeTool=[
+        Rule(
+            id="no-destructive-shell",
+            criterion=IfTool(
+                tool=Tools.Shell,
+                command=re.compile(
+                    r"\b(rm\s+-rf|git\s+push\s+(--force|-f)|git\s+reset\s+--hard|DROP\s+TABLE)\b",
+                    re.IGNORECASE,
+                ),
+            ),
+            action=Actions.Deny("Blocked destructive command."),
+        ),
+        Rule(
+            id="no-skip-verify",
+            criterion=IfTool(
+                tool=Tools.Shell,
+                command=re.compile(r"\bgit\s+(commit|push)\b.*--no-verify\b"),
+            ),
+            action=Actions.Deny("Blocked: do not bypass git hooks with --no-verify."),
+        ),
+        Rule(
+            id="protect-secrets",
+            criterion=or_(
+                IfTool(
+                    tool=[Tools.FileRead, Tools.FileWrite, Tools.FileEdit],
+                    path=["**/.env*", "**/*.pem", "**/*.key", "~/.ssh/**"],
+                ),
+                IfTool(
+                    tool=Tools.Shell,
+                    command=re.compile(r"\b(cat|less|head|tail|printenv)\b.*\.env\b"),
+                ),
+            ),
+            action=Actions.Deny("Access to secret files is restricted."),
+        ),
+        Rule(
+            id="no-edits-on-main",
+            criterion=and_(
+                IfGitBranch(re.compile(r"^(main|master)$")),
+                or_(
+                    IfTool(tool=[Tools.FileWrite, Tools.FileEdit]),
+                    IfTool(tool=Tools.Shell, command=re.compile(r"\bgit\s+commit\b")),
+                ),
+            ),
+            action=Actions.Deny(
+                "Create a feature branch/worktree before modifying code or committing."
+            ),
+        ),
+    ],
+    AfterTool=[
+        Rule(
+            id="scan-hardcoded-secrets",
+            criterion=IfTool(
+                tool=[Tools.FileWrite, Tools.FileEdit],
+                content=re.compile(
+                    r"(AKIA[0-9A-Z]{16}|sk_live_[0-9a-zA-Z]{24,}|ghp_[0-9a-zA-Z]{36})"
+                ),
+            ),
+            action=Actions.Warn(
+                "Potential hardcoded secret detected in edited file. Remove it immediately."
+            ),
+        ),
+        Rule(
+            id="audit-log",
+            criterion=IfTool(tool=Tools.Any),
+            action=Actions.Log(".prompt-patrol/audit.jsonl"),
+        ),
+    ],
+    BeforeStop=[],
+)
 "#;

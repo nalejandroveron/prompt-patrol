@@ -13,5 +13,9 @@ packages/*/dist/
 **/.prompt-patrol/state/
 **/.prompt-patrol/audit.jsonl
 
+# Python
+__pycache__/
+*.py[cod]
+
 # OS
 .DS_Store

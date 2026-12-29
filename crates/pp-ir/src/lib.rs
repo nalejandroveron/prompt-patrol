@@ -163,7 +163,7 @@ pub enum AskFallback {
     Allow,
 }
 
-/// Canonical prompt-patrol Policy IR consumed by the Rust rule engine and authored via TS, JSON, or YAML.
+/// Canonical prompt-patrol Policy IR consumed by the Rust rule engine and authored via TS, Python, TOML, JSON, or YAML.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schemars(title = "Prompt Patrol Policy")]
@@ -178,7 +178,7 @@ pub struct PolicyIr {
     #[serde(default)]
     pub on_error: OnErrorPolicy,
     /// Retry guard configuration for `BeforeStop` continuation loops.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stop: Option<StopConfig>,
     /// Rules evaluated when an agent session starts.
     #[serde(default, rename = "SessionStart")]
@@ -266,7 +266,7 @@ pub struct StopConfig {
     /// Maximum number of consecutive stop blocks allowed before letting the agent stop.
     pub max_retries: u32,
     /// Optional action (such as `notify` or `log`) executed when `maxRetries` is reached.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on_max_retries: Option<ActionIr>,
 }
 
@@ -328,7 +328,7 @@ pub enum ToolRef {
     Any,
     Mcp {
         server: String,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         tool: Option<String>,
     },
     Raw {
@@ -372,24 +372,24 @@ pub enum CriterionIr {
     },
     IfTool {
         tools: Vec<ToolRef>,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         command: Option<TextMatcher>,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         path: Option<PathMatcher>,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         content: Option<TextMatcher>,
     },
     IfGitBranch {
         matcher: TextMatcher,
     },
     IfGitDiff {
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         files: Option<PathMatcher>,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         added_lines: Option<TextMatcher>,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         removed_lines: Option<TextMatcher>,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         has_changes: Option<bool>,
     },
     IfAgent {
@@ -399,14 +399,14 @@ pub enum CriterionIr {
         matcher: TextMatcher,
     },
     IfInvocation {
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         num: Option<u32>,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         first_only: Option<bool>,
     },
     IfExec {
         argv: Vec<String>,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         timeout_ms: Option<u64>,
         #[serde(default)]
         expect_exit_code: ExitCodeExpectation,
@@ -423,7 +423,7 @@ pub enum CriterionIr {
 )]
 pub enum ActionIr {
     Allow {
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         reason: Option<String>,
     },
     Deny {
@@ -431,7 +431,7 @@ pub enum ActionIr {
     },
     Ask {
         reason: String,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         fallback: Option<AskFallback>,
     },
     Continue {
@@ -454,19 +454,19 @@ pub enum ActionIr {
         replace: String,
     },
     FindAndReplace {
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         file: Option<String>,
         find: TextMatcher,
         replace: String,
     },
     Shell {
         argv: Vec<String>,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         timeout_ms: Option<u64>,
     },
     Exec {
         argv: Vec<String>,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         timeout_ms: Option<u64>,
     },
 }

@@ -2,12 +2,12 @@
 
 One set of guardrails and workflows for **Claude Code**, **Codex CLI**, **Antigravity**, and **OpenCode**.
 
-Write your rules **once** in TypeScript, YAML, or JSON (`prompt-patrol.config.{ts,yaml,json}`), run `prompt-patrol init --install`, and enforce the same boundaries, auto-formatters, stop checks, and audit logs across every coding agent — with **zero `node_modules`** required in your repo and ~10 ms hook latency.
+Write your rules **once** in TypeScript, Python, TOML, YAML, or JSON (`prompt-patrol.config.{ts,py,toml,yaml,json}`), run `prompt-patrol init --install`, and enforce the same boundaries, auto-formatters, stop checks, and audit logs across every coding agent — with **zero `node_modules` or `pip install`** required in your repo and ~10 ms hook latency.
 
 ## Key Features
 
 - **Write once, enforce everywhere:** works identically across Claude Code, Codex CLI, Antigravity, and OpenCode — normalizing shell commands, file paths (including multi-file `apply_patch` and multi-edit tools), git state, and agent hook formats automatically.
-- **TypeScript, YAML, or JSON configs:** author strongly-typed rules in TypeScript without installing `node_modules`, or use YAML/JSON with zero JS runtime required.
+- **TypeScript, Python, TOML, YAML, or JSON configs:** author typed rules in TypeScript or Python with zero packages installed in your repo, or use native TOML/YAML/JSON with JSON Schema autocomplete and no external runtime required.
 - **Full agent lifecycle:** hook into `SessionStart`, `PreInvocation`, `BeforeTool`, `AfterTool`, `PostInvocation`, and `BeforeStop` (with automatic retry caps).
 - **Everyday utilities included:** test rules offline (`simulate`), search & summarize cross-agent audit logs (`audit`), check setup health (`doctor`), and turn mistakes into verified rules with the built-in `/pp:learn` skill (auto-installed and auto-updated, opt out with `--no-skills`).
 - **Workspace-only:** rules, hooks, audit logs, and skills stay neatly inside each repository.
@@ -31,9 +31,11 @@ Inside any repository root:
 prompt-patrol init --install --bin auto
 ```
 
-Or use native YAML / JSON (no Bun or Node required):
+Or use Python, TOML, YAML, or JSON:
 
 ```bash
+prompt-patrol init --format py --install --bin auto
+prompt-patrol init --format toml --install --bin auto
 prompt-patrol init --format yaml --install --bin auto
 ```
 
@@ -150,8 +152,10 @@ export default rules({
 });
 ```
 
-Full examples in all three formats:
+Full examples in all five formats:
 - [`examples/prompt-patrol.config.ts`](./examples/prompt-patrol.config.ts)
+- [`examples/prompt-patrol.config.py`](./examples/prompt-patrol.config.py)
+- [`examples/prompt-patrol.config.toml`](./examples/prompt-patrol.config.toml)
 - [`examples/prompt-patrol.config.yaml`](./examples/prompt-patrol.config.yaml)
 - [`examples/prompt-patrol.config.json`](./examples/prompt-patrol.config.json)
 
@@ -161,7 +165,7 @@ Full examples in all three formats:
 
 | Guide | What You'll Learn |
 | :--- | :--- |
-| [**Getting Started**](./docs/getting-started.md) | Installing `prompt-patrol`, initializing a workspace (`ts`/`yaml`/`json`), `--bin auto` for GUI agents, IDE autocomplete, and `.gitignore` setup |
+| [**Getting Started**](./docs/getting-started.md) | Installing `prompt-patrol`, initializing a workspace (`ts`/`py`/`toml`/`yaml`/`json`), `--bin auto` for GUI agents, IDE autocomplete, and `.gitignore` setup |
 | [**Recipes & Troubleshooting**](./docs/recipes.md) | Copy-paste rules for common workflows (secrets, package managers, formatting, MCP guards, stop gates, custom scripts) and fixes for common gotchas |
 | [**Configuration & Rule DSL**](./docs/configuration.md) | Complete reference for phases, criteria, actions, `Context.*` variables, argv-safe `sh`, and rule evaluation order |
 | [**Agent Integrations**](./docs/agents.md) | Hook locations, tool mappings, capability matrix, and tips for Claude Code, Codex CLI (including git worktrees), Antigravity, and OpenCode |

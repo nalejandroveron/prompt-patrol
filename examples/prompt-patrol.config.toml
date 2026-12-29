@@ -1,0 +1,109 @@
+#:schema ../schemas/policy.ir.schema.json
+
+version = 1
+onError = "fail-closed"
+
+[stop]
+maxRetries = 5
+
+[[SessionStart]]
+id = "session-guidelines"
+enabled = true
+
+[SessionStart.criterion]
+type = "always"
+
+[SessionStart.action]
+type = "inject"
+message = "Workspace policy is enforced by prompt-patrol: never edit secrets or commit directly to main."
+
+[[BeforeTool]]
+id = "no-destructive-shell"
+enabled = true
+
+[BeforeTool.criterion]
+type = "ifTool"
+tools = [{ kind = "shell" }]
+command = { kind = "regex", pattern = '\b(rm\s+-rf|git\s+push\s+(--force|-f)|git\s+reset\s+--hard|DROP\s+TABLE)\b', flags = "i" }
+
+[BeforeTool.action]
+type = "deny"
+reason = "Blocked destructive command."
+
+[[BeforeTool]]
+id = "protect-secrets"
+enabled = true
+
+[BeforeTool.criterion]
+type = "or"
+
+[[BeforeTool.criterion.criteria]]
+type = "ifTool"
+tools = [{ kind = "fileRead" }, { kind = "fileWrite" }, { kind = "fileEdit" }]
+path = { kind = "globs", patterns = ["**/.env*", "**/*.pem", "**/*.key", "~/.ssh/**"] }
+
+[[BeforeTool.criterion.criteria]]
+type = "ifTool"
+tools = [{ kind = "shell" }]
+command = { kind = "regex", pattern = '\b(cat|less|head|tail|printenv)\b.*\.env\b', flags = "" }
+
+[BeforeTool.action]
+type = "deny"
+reason = "Access to secret files is restricted."
+
+[[BeforeTool]]
+id = "no-edits-on-main"
+enabled = true
+
+[BeforeTool.criterion]
+type = "and"
+
+[[BeforeTool.criterion.criteria]]
+type = "ifGitBranch"
+matcher = { kind = "regex", pattern = '^(main|master)$', flags = "" }
+
+[[BeforeTool.criterion.criteria]]
+type = "ifTool"
+tools = [{ kind = "fileWrite" }, { kind = "fileEdit" }]
+
+[BeforeTool.action]
+type = "deny"
+reason = "Create a feature branch or worktree before modifying code."
+
+[[AfterTool]]
+id = "rustfmt-on-edit"
+enabled = true
+
+[AfterTool.criterion]
+type = "ifTool"
+tools = [{ kind = "fileWrite" }, { kind = "fileEdit" }]
+path = { kind = "globs", patterns = ["**/*.rs"] }
+
+[AfterTool.action]
+type = "shell"
+argv = ["rustfmt", "${{pp:file_path}}"]
+
+[[AfterTool]]
+id = "audit-log"
+enabled = true
+
+[AfterTool.criterion]
+type = "ifTool"
+tools = [{ kind = "any" }]
+
+[AfterTool.action]
+type = "log"
+path = ".prompt-patrol/audit.jsonl"
+
+[[BeforeStop]]
+id = "no-rust-debug-macros"
+enabled = true
+
+[BeforeStop.criterion]
+type = "ifGitDiff"
+files = { kind = "globs", patterns = ["src/**/*.rs", "crates/**/*.rs"] }
+addedLines = { kind = "regex", pattern = '\b(dbg!|todo!|unimplemented!)\(', flags = "" }
+
+[BeforeStop.action]
+type = "continue"
+reason = "Remove debug/placeholder macros (`dbg!`, `todo!`, `unimplemented!`) before finishing."

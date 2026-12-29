@@ -50,7 +50,7 @@ struct Cli {
     #[arg(long = "before-stop", conflicts_with_all = ["session_start", "pre_invocation", "before_tool", "after_tool", "post_invocation"])]
     before_stop: bool,
 
-    /// Optional explicit path to prompt-patrol.config.{ts,json,yaml} or policy.ir.json
+    /// Optional explicit path to prompt-patrol.config.{ts,py,toml,json,yaml} or policy.ir.json
     #[arg(long)]
     config: Option<PathBuf>,
 
@@ -60,9 +60,9 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Commands {
-    /// Scaffold a workspace prompt-patrol.config.{ts,json,yaml} (optionally installing root hooks immediately)
+    /// Scaffold a workspace prompt-patrol.config.{ts,py,toml,json,yaml} (optionally installing root hooks immediately)
     Init {
-        /// Config file format to scaffold (ts, json, or yaml)
+        /// Config file format to scaffold (ts, py, toml, json, or yaml)
         #[arg(long, value_enum, default_value = "ts")]
         format: CliInitFormat,
         /// Overwrite existing config file if present
@@ -101,9 +101,9 @@ enum Commands {
         #[arg(long = "keep-skills")]
         keep_skills: bool,
     },
-    /// Compile/validate prompt-patrol.config.{ts,json,yaml} into .prompt-patrol/policy.ir.json
+    /// Compile/validate prompt-patrol.config.{ts,py,toml,json,yaml} into .prompt-patrol/policy.ir.json
     Sync {
-        /// Path to prompt-patrol.config.{ts,json,yaml}
+        /// Path to prompt-patrol.config.{ts,py,toml,json,yaml}
         #[arg(long)]
         config: Option<PathBuf>,
     },
@@ -179,8 +179,18 @@ enum Commands {
     },
     /// Inspect workspace hook registrations, config/IR freshness, and cross-agent capability notes
     Doctor,
-    /// Print the path to the materialized embedded TypeScript SDK (useful for IDE tsconfig paths)
-    SdkPath,
+    /// Print the path to the materialized embedded SDK (useful for IDE tsconfig/PYTHONPATH)
+    SdkPath {
+        /// Target SDK language (`ts` or `python`)
+        #[arg(long, value_enum, default_value = "ts")]
+        lang: SdkLang,
+    },
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum SdkLang {
+    Ts,
+    Python,
 }
 
 #[derive(Debug, Subcommand)]
@@ -209,6 +219,8 @@ enum SkillsAction {
 #[derive(Debug, Clone, Copy, ValueEnum)]
 enum CliInitFormat {
     Ts,
+    Py,
+    Toml,
     Json,
     Yaml,
 }
@@ -217,6 +229,8 @@ impl From<CliInitFormat> for init::InitFormat {
     fn from(v: CliInitFormat) -> Self {
         match v {
             CliInitFormat::Ts => init::InitFormat::Ts,
+            CliInitFormat::Py => init::InitFormat::Py,
+            CliInitFormat::Toml => init::InitFormat::Toml,
             CliInitFormat::Json => init::InitFormat::Json,
             CliInitFormat::Yaml => init::InitFormat::Yaml,
         }
@@ -350,7 +364,7 @@ fn main() {
         Some(Commands::Schema { out }) => cmd_schema(out),
         Some(Commands::Skills { action }) => cmd_skills(action),
         Some(Commands::Doctor) => cmd_doctor(),
-        Some(Commands::SdkPath) => cmd_sdk_path(),
+        Some(Commands::SdkPath { lang }) => cmd_sdk_path(lang),
         None => {
             eprintln!("Usage: prompt-patrol <init|install|uninstall|sync|simulate|audit|schema|skills|doctor|sdk-path>");
             eprintln!("   or: prompt-patrol --agent <claude|codex|antigravity|opencode> <--session-start|--pre-invocation|--before-tool|--after-tool|--post-invocation|--before-stop>");
@@ -811,21 +825,34 @@ fn cmd_doctor() -> Result<()> {
 
     match sdk::ensure_materialized_sdk() {
         Ok(mat) => println!(
-            "Embedded SDK: {} ({})",
+            "Embedded TS SDK: {} ({})",
             mat.entry_file.display(),
             mat.fingerprint
         ),
-        Err(err) => println!("Embedded SDK: error ({err})"),
+        Err(err) => println!("Embedded TS SDK: error ({err})"),
+    }
+    match sdk::ensure_materialized_python_sdk() {
+        Ok(mat) => println!(
+            "Embedded Python SDK: {} ({})",
+            mat.entry_file.display(),
+            mat.fingerprint
+        ),
+        Err(err) => println!("Embedded Python SDK: error ({err})"),
     }
     let runtimes = config::detect_available_runtimes();
     println!(
         "TS Runtimes: {}",
         if runtimes.is_empty() {
-            "none found (install bun or node >= 22.6 for .ts configs; .json/.yaml work natively)"
+            "none found (install bun or node >= 22.6 for .ts configs; .toml/.json/.yaml work natively)"
                 .into()
         } else {
             runtimes.join(", ")
         }
+    );
+    println!(
+        "Python Runtime: {}",
+        config::detect_available_python_runtime()
+            .unwrap_or_else(|| "none found (install python3 for .py configs)".into())
     );
     let on_path = config::resolve_runtime_bin("prompt-patrol");
     println!(
@@ -952,9 +979,17 @@ fn cmd_doctor() -> Result<()> {
     Ok(())
 }
 
-fn cmd_sdk_path() -> Result<()> {
-    let mat = sdk::ensure_materialized_sdk()?;
-    println!("{}", mat.entry_file.display());
+fn cmd_sdk_path(lang: SdkLang) -> Result<()> {
+    match lang {
+        SdkLang::Ts => {
+            let mat = sdk::ensure_materialized_sdk()?;
+            println!("{}", mat.entry_file.display());
+        }
+        SdkLang::Python => {
+            let mat = sdk::ensure_materialized_python_sdk()?;
+            println!("{}", mat.python_path_dir.display());
+        }
+    }
     Ok(())
 }
 

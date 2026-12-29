@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Prompt Patrol Policy",
-  "description": "Canonical prompt-patrol Policy IR consumed by the Rust rule engine and authored via TS, JSON, or YAML.",
+  "description": "Canonical prompt-patrol Policy IR consumed by the Rust rule engine and authored via TS, Python, TOML, JSON, or YAML.",
   "type": "object",
   "properties": {
     "$schema": {
@@ -73,8 +73,7 @@
         {
           "type": "null"
         }
-      ],
-      "default": null
+      ]
     },
     "version": {
       "description": "Policy IR schema version (currently 1).",
@@ -96,8 +95,7 @@
               "type": [
                 "string",
                 "null"
-              ],
-              "default": null
+              ]
             },
             "type": {
               "type": "string",
@@ -137,8 +135,7 @@
                 {
                   "type": "null"
                 }
-              ],
-              "default": null
+              ]
             },
             "reason": {
               "type": "string"
@@ -267,8 +264,7 @@
               "type": [
                 "string",
                 "null"
-              ],
-              "default": null
+              ]
             },
             "find": {
               "$ref": "#/$defs/TextMatcher"
@@ -303,7 +299,6 @@
                 "null"
               ],
               "format": "uint64",
-              "default": null,
               "minimum": 0
             },
             "type": {
@@ -332,7 +327,6 @@
                 "null"
               ],
               "format": "uint64",
-              "default": null,
               "minimum": 0
             },
             "type": {
@@ -451,8 +445,7 @@
                 {
                   "type": "null"
                 }
-              ],
-              "default": null
+              ]
             },
             "content": {
               "anyOf": [
@@ -462,8 +455,7 @@
                 {
                   "type": "null"
                 }
-              ],
-              "default": null
+              ]
             },
             "path": {
               "anyOf": [
@@ -473,8 +465,7 @@
                 {
                   "type": "null"
                 }
-              ],
-              "default": null
+              ]
             },
             "tools": {
               "type": "array",
@@ -521,8 +512,7 @@
                 {
                   "type": "null"
                 }
-              ],
-              "default": null
+              ]
             },
             "files": {
               "anyOf": [
@@ -532,15 +522,13 @@
                 {
                   "type": "null"
                 }
-              ],
-              "default": null
+              ]
             },
             "hasChanges": {
               "type": [
                 "boolean",
                 "null"
-              ],
-              "default": null
+              ]
             },
             "removedLines": {
               "anyOf": [
@@ -550,8 +538,7 @@
                 {
                   "type": "null"
                 }
-              ],
-              "default": null
+              ]
             },
             "type": {
               "type": "string",
@@ -607,8 +594,7 @@
               "type": [
                 "boolean",
                 "null"
-              ],
-              "default": null
+              ]
             },
             "num": {
               "type": [
@@ -616,7 +602,6 @@
                 "null"
               ],
               "format": "uint32",
-              "default": null,
               "minimum": 0
             },
             "type": {
@@ -650,7 +635,6 @@
                 "null"
               ],
               "format": "uint64",
-              "default": null,
               "minimum": 0
             },
             "type": {
@@ -817,8 +801,7 @@
             {
               "type": "null"
             }
-          ],
-          "default": null
+          ]
         }
       },
       "additionalProperties": false,
@@ -951,8 +934,7 @@
               "type": [
                 "string",
                 "null"
-              ],
-              "default": null
+              ]
             }
           },
           "additionalProperties": false,

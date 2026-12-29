@@ -5,7 +5,7 @@
 ## Commands
 
 ### `prompt-patrol init`
-Scaffolds a workspace config file (`prompt-patrol.config.ts`, `.yaml`, or `.json`).
+Scaffolds a workspace config file (`prompt-patrol.config.ts`, `.py`, `.toml`, `.yaml`, or `.json`).
 
 ```bash
 prompt-patrol init [OPTIONS]
@@ -13,7 +13,7 @@ prompt-patrol init [OPTIONS]
 
 | Flag | Default | Description |
 | :--- | :--- | :--- |
-| `--format <ts\|json\|yaml>` | `ts` | Config format to scaffold |
+| `--format <ts\|py\|toml\|json\|yaml>` | `ts` | Config format to scaffold |
 | `--force` | `false` | Overwrite an existing config file |
 | `--install` | `false` | Also install workspace root hooks, built-in skills, and compile policy IR |
 | `--agents <list>` | all 4 | Comma-separated agents (`claude,codex,antigravity,opencode`) when used with `--install` |
@@ -121,7 +121,11 @@ Inspects embedded SDK status, detected TS runtimes, `PATH` availability, workspa
 ---
 
 ### `prompt-patrol sdk-path`
-Prints the path to the materialized embedded TypeScript SDK (`index.ts`) for IDE `tsconfig.json` path mappings.
+Prints the path to the materialized embedded SDK for IDE configuration (`--lang ts` prints `index.ts` for `tsconfig.json` `paths`; `--lang python` prints the folder containing `prompt_patrol.py` for Pyright/Pylance `extraPaths` or `PYTHONPATH`).
+
+```bash
+prompt-patrol sdk-path [--lang ts|python]
+```
 
 ---
 
