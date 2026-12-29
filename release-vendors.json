@@ -6,7 +6,8 @@
   "vendors": {
     "github": {
       "enabled": true,
-      "installer": true
+      "installer": true,
+      "linuxPackages": true
     },
     "npm": {
       "enabled": false,
@@ -30,9 +31,14 @@
       ]
     },
     "homebrew": {
-      "enabled": false,
-      "tap": "nalejandroveron/homebrew-tap",
-      "formula": "prompt-patrol"
+      "enabled": true,
+      "formula": "prompt-patrol",
+      "branch": "main"
+    },
+    "scoop": {
+      "enabled": true,
+      "manifest": "prompt-patrol",
+      "branch": "main"
     }
   },
   "targets": [

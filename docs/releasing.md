@@ -17,7 +17,7 @@ Prompt Patrol uses a `release-plz`-style **Release PR → Merge → Multi-Vendor
 
 2. **Central Vendor Toggles (`release-vendors.json`)**
    - [`release-vendors.json`](../release-vendors.json) controls which vendors publish and which OS/arch binaries are built.
-   - By default only `github` is enabled so releases work on day 1 with zero external secrets. Enable each vendor as you configure its registry access.
+   - **Zero PATs or static registry secrets:** `github`, `homebrew` (self-hosted `Formula/prompt-patrol.rb`), and `scoop` (self-hosted `bucket/prompt-patrol.json`) are enabled by default and run on day 1 with only the built-in `GITHUB_TOKEN`. `npm`, `pypi`, and `crates` all use OIDC Trusted Publishing with zero stored tokens.
 
 3. **Three Ways to Toggle Vendors** (highest precedence wins):
    1. **Manual `workflow_dispatch` inputs** in GitHub Actions UI (`config` | `true` | `false`, plus `dry_run: true` to build and validate without publishing).
@@ -27,13 +27,14 @@ Prompt Patrol uses a `release-plz`-style **Release PR → Merge → Multi-Vendor
       - `RELEASE_VENDOR_PYPI`
       - `RELEASE_VENDOR_CRATES`
       - `RELEASE_VENDOR_HOMEBREW`
+      - `RELEASE_VENDOR_SCOOP`
    3. **`release-vendors.json`** (`vendors.<name>.enabled`).
 
 ---
 
 ## First-Time Repository Setup
 
-Repository metadata is configured for `nalejandroveron/prompt-patrol` (and `nalejandroveron/homebrew-tap`).
+Repository metadata is configured for `nalejandroveron/prompt-patrol`.
 
 In GitHub **Settings → Actions → General → Workflow permissions**, enable:
 - **Read and write permissions**
@@ -55,12 +56,13 @@ Pushing `v0.1.0` triggers `.github/workflows/release.yml` directly for all enabl
 
 ## Vendor Setup Guide
 
-### 1. GitHub Releases + Installers (`github`)
+### 1. GitHub Releases + Installers + Linux `.deb`/`.rpm` (`github`)
 Enabled by default — uses the built-in `GITHUB_TOKEN`.
 
 Uploads per release:
 - Prebuilt `.tar.gz` / `.zip` archives for macOS (`arm64`, `x64`), Linux (`x64`/`arm64`, `gnu` + `musl`), and Windows (`x64`)
-- `SHA256SUMS.txt`
+- Native Linux `.deb` (`amd64`, `arm64`) and `.rpm` (`x86_64`, `aarch64`) packages built via [nFPM](https://nfpm.goreleaser.com/)
+- `SHA256SUMS.txt` (covering archives and Linux packages)
 - `prompt-patrol-installer.sh` (macOS/Linux `curl | sh` with SHA-256 verification)
 - `prompt-patrol-installer.ps1` (Windows PowerShell `irm | iex` with SHA-256 verification)
 
@@ -127,13 +129,35 @@ Because crates.io does not have "Pending Publishers", each of the 4 crates must 
 3. Revoke the temporary crates.io API token.
 4. Enable crates publishing via `release-vendors.json` (`vendors.crates.enabled = true`) or repo variable `RELEASE_VENDOR_CRATES=true`.
 
-### 5. Homebrew (`homebrew`)
-Generates `Formula/prompt-patrol.rb` using the GitHub Release tarballs and `SHA256SUMS.txt` (macOS arm64/Intel + Linux arm64/x64) and pushes it to your tap repository (`<owner>/homebrew-tap`).
+### 5. Homebrew — Self-Hosted in This Repo (`homebrew`)
+Enabled by default — **zero PAT, zero separate tap repo**.
 
-**Setup:**
-1. Create a public repo named `<owner>/homebrew-tap`.
-2. Create a fine-grained GitHub PAT with `Contents: Read and write` access to `<owner>/homebrew-tap` and save it as repository secret `HOMEBREW_TAP_TOKEN`.
-3. Set `vendors.homebrew.enabled = true` in `release-vendors.json` (or `RELEASE_VENDOR_HOMEBREW=true`).
+Generates `Formula/prompt-patrol.rb` using the GitHub Release tarballs and `SHA256SUMS.txt` (macOS arm64/Intel + Linux arm64/x64) and commits it directly to `main` using the built-in `GITHUB_TOKEN`.
+
+Users install and upgrade via:
+```bash
+brew tap nalejandroveron/prompt-patrol https://github.com/nalejandroveron/prompt-patrol
+brew install nalejandroveron/prompt-patrol/prompt-patrol
+```
+
+### 6. Scoop — Self-Hosted in This Repo (`scoop`)
+Enabled by default — **zero PAT, zero separate bucket repo**.
+
+Generates `bucket/prompt-patrol.json` for Windows `x64` using the GitHub Release `.zip` and `SHA256SUMS.txt`, committing it alongside `Formula/prompt-patrol.rb` using `GITHUB_TOKEN`.
+
+Users install and upgrade via:
+```powershell
+scoop bucket add prompt-patrol https://github.com/nalejandroveron/prompt-patrol
+scoop install prompt-patrol/prompt-patrol
+```
+
+### 7. Nix Flake (`flake.nix`)
+Lives directly in the repository root with zero CI secrets required. Reads the workspace version from `Cargo.toml` and builds reproducibly from `Cargo.lock`:
+
+```bash
+nix run github:nalejandroveron/prompt-patrol -- --version
+nix profile install github:nalejandroveron/prompt-patrol
+```
 
 ---
 

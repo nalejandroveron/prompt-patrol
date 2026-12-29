@@ -42,7 +42,7 @@ for (const key of ['repository', 'packageName', 'binaryName', 'vendors', 'target
     throw new Error(`release-vendors.json is missing required field "${key}"`);
   }
 }
-for (const vendor of ['github', 'npm', 'pypi', 'crates', 'homebrew']) {
+for (const vendor of ['github', 'npm', 'pypi', 'crates', 'homebrew', 'scoop']) {
   if (!config.vendors[vendor] || typeof config.vendors[vendor].enabled !== 'boolean') {
     throw new Error(`release-vendors.json is missing vendors.${vendor}.enabled boolean`);
   }
@@ -54,10 +54,6 @@ if (!Array.isArray(config.targets) || config.targets.length === 0) {
 const ghRepoEnv = process.env.GITHUB_REPOSITORY?.trim();
 const repository =
   config.repository.startsWith('OWNER/') && ghRepoEnv ? ghRepoEnv : config.repository;
-const repoOwner = repository.split('/')[0];
-
-const rawTap = config.vendors.homebrew.tap || `${repoOwner}/homebrew-tap`;
-const homebrewTap = rawTap.startsWith('OWNER/') && ghRepoEnv ? `${repoOwner}/${rawTap.slice('OWNER/'.length)}` : rawTap;
 
 const github = resolveBool(
   config.vendors.github.enabled,
@@ -84,9 +80,14 @@ const homebrew = resolveBool(
   process.env.VAR_VENDOR_HOMEBREW,
   process.env.OVERRIDE_HOMEBREW,
 );
+const scoop = resolveBool(
+  config.vendors.scoop.enabled,
+  process.env.VAR_VENDOR_SCOOP,
+  process.env.OVERRIDE_SCOOP,
+);
 
-// Homebrew formula downloads tarballs from GitHub Releases, so ensure binary builds run.
-const needsBinaries = github || npm || homebrew;
+// Homebrew and Scoop manifests reference GitHub Release archives, so ensure binary builds run.
+const needsBinaries = github || npm || homebrew || scoop;
 
 const binaryMatrix = config.targets.map((t) => ({
   rust_target: t.rustTarget,
@@ -156,15 +157,19 @@ const plan = {
     pypi,
     crates,
     homebrew,
+    scoop,
   },
   needsBinaries,
   githubInstaller: Boolean(config.vendors.github.installer),
+  githubLinuxPackages: Boolean(config.vendors.github.linuxPackages),
   npmAccess: config.vendors.npm.access || 'public',
   npmProvenance: Boolean(config.vendors.npm.provenance),
   pypiSdist: Boolean(config.vendors.pypi.sdist),
   cratesPackages: config.vendors.crates.packages,
-  homebrewTap,
   homebrewFormula: config.vendors.homebrew.formula || config.binaryName,
+  homebrewBranch: config.vendors.homebrew.branch || 'main',
+  scoopManifest: config.vendors.scoop.manifest || config.binaryName,
+  scoopBranch: config.vendors.scoop.branch || 'main',
   binaryMatrix,
   pypiMatrix,
 };
@@ -188,6 +193,7 @@ if (ghOutput) {
     `binary_name=${plan.binaryName}`,
     `github_enabled=${plan.vendors.github}`,
     `github_installer=${plan.githubInstaller}`,
+    `github_linux_packages=${plan.githubLinuxPackages}`,
     `npm_enabled=${plan.vendors.npm}`,
     `npm_access=${plan.npmAccess}`,
     `npm_provenance=${plan.npmProvenance}`,
@@ -196,8 +202,11 @@ if (ghOutput) {
     `crates_enabled=${plan.vendors.crates}`,
     `crates_packages=${JSON.stringify(plan.cratesPackages)}`,
     `homebrew_enabled=${plan.vendors.homebrew}`,
-    `homebrew_tap=${plan.homebrewTap}`,
     `homebrew_formula=${plan.homebrewFormula}`,
+    `homebrew_branch=${plan.homebrewBranch}`,
+    `scoop_enabled=${plan.vendors.scoop}`,
+    `scoop_manifest=${plan.scoopManifest}`,
+    `scoop_branch=${plan.scoopBranch}`,
     `needs_binaries=${plan.needsBinaries}`,
     `binary_matrix=${JSON.stringify({ include: plan.binaryMatrix })}`,
     `pypi_matrix=${JSON.stringify({ include: plan.pypiMatrix })}`,

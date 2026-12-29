@@ -18,8 +18,37 @@ Write your rules **once** in TypeScript, Python, TOML, YAML, or JSON (`prompt-pa
 
 ### 1. Install `prompt-patrol`
 
+**macOS & Linux (shell installer):**
 ```bash
-cargo install --path crates/pp-cli
+curl -fsSL https://github.com/nalejandroveron/prompt-patrol/releases/latest/download/prompt-patrol-installer.sh | sh
+```
+
+**macOS & Linux (Homebrew — self-hosted tap):**
+```bash
+brew tap nalejandroveron/prompt-patrol https://github.com/nalejandroveron/prompt-patrol
+brew install nalejandroveron/prompt-patrol/prompt-patrol
+```
+
+**Windows (Scoop — self-hosted bucket):**
+```powershell
+scoop bucket add prompt-patrol https://github.com/nalejandroveron/prompt-patrol
+scoop install prompt-patrol/prompt-patrol
+```
+
+**Windows (PowerShell installer):**
+```powershell
+irm https://github.com/nalejandroveron/prompt-patrol/releases/latest/download/prompt-patrol-installer.ps1 | iex
+```
+
+**Linux (`.deb` / `.rpm`) & Nix:**
+- Download `.deb` (`amd64`/`arm64`) or `.rpm` (`x86_64`/`aarch64`) directly from [GitHub Releases](https://github.com/nalejandroveron/prompt-patrol/releases/latest).
+- Nix Flake: `nix run github:nalejandroveron/prompt-patrol` (or `nix profile install github:nalejandroveron/prompt-patrol`).
+
+**Package registries (once published):**
+```bash
+npx prompt-patrol --version          # npm (TS DSL + native CLI)
+uvx prompt-patrol --version          # PyPI (Python DSL + native CLI)
+cargo install prompt-patrol          # crates.io
 ```
 
 ### 2. Initialize a workspace
@@ -171,7 +200,7 @@ Full examples in all five formats:
 | [**Agent Integrations**](./docs/agents.md) | Hook locations, tool mappings, capability matrix, and tips for Claude Code, Codex CLI (including git worktrees), Antigravity, and OpenCode |
 | [**Built-in Skills & `/pp:learn`**](./docs/skills.md) | Turning conversation corrections into verified rules with `/pp:learn`, repo-only skill layout, `--no-skills`, and safe auto-updates |
 | [**CLI Reference**](./docs/cli-reference.md) | Every command (`init`, `install`, `uninstall`, `sync`, `simulate`, `audit`, `skills`, `schema`, `doctor`, `sdk-path`), flags, and environment variables |
-| [**Multi-Vendor Releasing**](./docs/releasing.md) | Automated `release-please` PRs, `release-vendors.json` toggles, and publishing to GitHub Releases, npm (`@prompt-patrol/cli-*`), PyPI (`maturin`), crates.io, and Homebrew |
+| [**Multi-Vendor Releasing**](./docs/releasing.md) | Automated `release-please` PRs, `release-vendors.json` toggles, and zero-PAT publishing to GitHub Releases (`.deb`/`.rpm` + installers), self-hosted Homebrew & Scoop, Nix Flake, npm, PyPI, and crates.io |
 | [**JSON Schema**](./schemas/policy.ir.schema.json) | Schema for editor validation and authoring YAML/JSON configs |
 
 ---

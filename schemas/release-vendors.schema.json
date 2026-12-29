@@ -15,7 +15,7 @@
     "vendors": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["github", "npm", "pypi", "crates", "homebrew"],
+      "required": ["github", "npm", "pypi", "crates", "homebrew", "scoop"],
       "properties": {
         "github": {
           "type": "object",
@@ -23,7 +23,8 @@
           "required": ["enabled"],
           "properties": {
             "enabled": { "type": "boolean" },
-            "installer": { "type": "boolean" }
+            "installer": { "type": "boolean" },
+            "linuxPackages": { "type": "boolean" }
           }
         },
         "npm": {
@@ -64,11 +65,21 @@
         "homebrew": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["enabled", "tap", "formula"],
+          "required": ["enabled", "formula"],
           "properties": {
             "enabled": { "type": "boolean" },
-            "tap": { "type": "string" },
-            "formula": { "type": "string" }
+            "formula": { "type": "string" },
+            "branch": { "type": "string" }
+          }
+        },
+        "scoop": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["enabled", "manifest"],
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "manifest": { "type": "string" },
+            "branch": { "type": "string" }
           }
         }
       }
