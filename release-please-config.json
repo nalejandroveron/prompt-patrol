@@ -42,22 +42,22 @@
         {
           "type": "toml",
           "path": "Cargo.lock",
-          "jsonpath": "$.package[?(@.name=='prompt-patrol')].version"
+          "jsonpath": "$.package[?(@.name.value=='prompt-patrol')].version"
         },
         {
           "type": "toml",
           "path": "Cargo.lock",
-          "jsonpath": "$.package[?(@.name=='prompt-patrol-ir')].version"
+          "jsonpath": "$.package[?(@.name.value=='prompt-patrol-ir')].version"
         },
         {
           "type": "toml",
           "path": "Cargo.lock",
-          "jsonpath": "$.package[?(@.name=='prompt-patrol-engine')].version"
+          "jsonpath": "$.package[?(@.name.value=='prompt-patrol-engine')].version"
         },
         {
           "type": "toml",
           "path": "Cargo.lock",
-          "jsonpath": "$.package[?(@.name=='prompt-patrol-adapters')].version"
+          "jsonpath": "$.package[?(@.name.value=='prompt-patrol-adapters')].version"
         },
         {
           "type": "toml",
