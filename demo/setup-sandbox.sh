@@ -3,7 +3,7 @@
 set -euo pipefail
 
 PP_REPO_ROOT="$(pwd)"
-export PP_DEMO_DIR="$(mktemp -d "${TMPDIR:-/tmp}/prompt-patrol-demo.XXXXXX")"
+export PP_DEMO_DIR="$(mktemp -d /tmp/app.XXXX)"
 cd "$PP_DEMO_DIR"
 
 git init -q -b feat/showcase

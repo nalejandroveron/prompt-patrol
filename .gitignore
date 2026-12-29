@@ -23,5 +23,8 @@ dist-release/
 dist-npm/
 dist-binaries/
 
+# Demo video (keep demo.gif tracked for README; ignore local MP4)
+demo/demo.mp4
+
 # OS
 .DS_Store

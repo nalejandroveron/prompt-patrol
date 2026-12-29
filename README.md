@@ -10,11 +10,18 @@
 
 Write your workspace policy **once** in TypeScript, Python, TOML, YAML, or JSON (`prompt-patrol.config.{ts,py,toml,yaml,json}`), run `prompt-patrol init --install`, and enforce the exact same boundaries, auto-formatters, stop checks, and audit logs across every coding agent — with **zero `node_modules` or `pip install`** in your repo and **~10 ms** hook latency.
 
+**[Try the interactive policy simulator & recipe gallery →](https://nalejandroveron.github.io/prompt-patrol/)**
+
 ---
 
 ## See It in 15 Seconds
 
-One rule file. Four agents. Silent rewrites instead of wasted turns, fail-closed protection on secrets, and offline simulation with zero LLM tokens:
+One rule file. Four agents. Silent rewrites instead of wasted turns, fail-closed protection on secrets, and a unified cross-agent audit trail:
+
+![prompt-patrol demo](./demo/demo.gif)
+
+<details>
+<summary>Text transcript of the commands shown above (and how to re-record)</summary>
 
 ```bash
 # 1. Scaffold policy + wire hooks for Claude Code, Codex CLI, Antigravity, and OpenCode
@@ -27,14 +34,16 @@ Decision: Allow { reason: None }
 Rewritten Command: pnpm install zod
 Matched Rules: ["enforce-pnpm"]
 
-# 3. Same rule, different wire format automatically (Antigravity gets `overwrite.CommandLine`)
+# 3. Same rule, different wire format automatically
 $ prompt-patrol simulate --agent antigravity --event before-tool --tool file-read --path ".env.production"
 === Simulation (antigravity / before-tool) ===
 Decision: Deny { reason: "Access to secret files is restricted." }
 Matched Rules: ["protect-secrets"]
 ```
 
-> Want to record a GIF/MP4 demo locally? See [`demo/demo.tape`](./demo/demo.tape) and [`demo/README.md`](./demo/README.md).
+Re-render [`demo/demo.gif`](./demo/demo.gif) locally with [`vhs demo/demo.tape`](./demo/demo.tape) (see [`demo/README.md`](./demo/README.md)).
+
+</details>
 
 ---
 

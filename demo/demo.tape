@@ -30,9 +30,13 @@ Enter
 Sleep 400ms
 Type "prompt-patrol install"
 Enter
-Sleep 2.2s
+Sleep 2.6s
 
 # 2. Silent command rewrite (no wasted LLM turn)
+Hide
+Type "clear"
+Enter
+Show
 Type "# 2. Rewrite `npm` -> `pnpm` silently before execution (Codex wire format)"
 Enter
 Sleep 400ms
@@ -48,7 +52,11 @@ Type `prompt-patrol simulate --agent antigravity --event before-tool --tool file
 Enter
 Sleep 2.6s
 
-# 4. Ask falls back safely to deny on Codex (never fails open)
+# 4. Destructive shell blocked across every agent
+Hide
+Type "clear"
+Enter
+Show
 Type "# 4. Destructive shell blocked across every agent (Claude Code)"
 Enter
 Sleep 400ms
@@ -80,6 +88,6 @@ Sleep 3.2s
 
 # Clean up temp sandbox off-camera
 Hide
-Type "cd - >/dev/null && rm -rf \"$PP_DEMO_DIR\""
+Type `cd - >/dev/null && rm -rf "$PP_DEMO_DIR"`
 Enter
 Show
