@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.2.1](https://github.com/nalejandroveron/prompt-patrol/compare/v0.2.0...v0.2.1) (2026-12-29)
+
+
+### Documentation
+
+* polish README, add VHS demo tape, and landing page site ([53c4321](https://github.com/nalejandroveron/prompt-patrol/commit/53c43213ebf2b149b52dc57d18f3eca62a8b7270))
+* render and embed VHS demo GIF in README ([ec73b00](https://github.com/nalejandroveron/prompt-patrol/commit/ec73b0045320b8d69fcb09542a9ee0697415c589))
+* **site:** add Windows PowerShell install tab and fix Scoop command chaining ([bfd9b15](https://github.com/nalejandroveron/prompt-patrol/commit/bfd9b1506b0b911f87d0bd2b214834c04ff4263a))
+* **site:** add zero-dependency syntax highlighting for all code blocks ([9726296](https://github.com/nalejandroveron/prompt-patrol/commit/97262963de966ad143a44989d34fe1ffe6e133a0))
+
 ## [0.2.0](https://github.com/nalejandroveron/prompt-patrol/compare/v0.1.0...v0.2.0) (2026-12-29)
 
 

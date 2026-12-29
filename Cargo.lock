@@ -799,7 +799,7 @@ dependencies = [
 
 [[package]]
 name = "prompt-patrol"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "clap",
@@ -817,7 +817,7 @@ dependencies = [
 
 [[package]]
 name = "prompt-patrol-adapters"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "prompt-patrol-engine",
  "prompt-patrol-ir",
@@ -829,7 +829,7 @@ dependencies = [
 
 [[package]]
 name = "prompt-patrol-engine"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "chrono",
  "dirs",
@@ -844,7 +844,7 @@ dependencies = [
 
 [[package]]
 name = "prompt-patrol-ir"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "jsonschema",
  "schemars",
