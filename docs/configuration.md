@@ -58,7 +58,7 @@ export default rules({
 ### Stop Loop Cap (`stop`)
 - `maxRetries` defaults to `5` even if `stop` is omitted, preventing infinite stop-hook loops.
 - When the cap is reached, `prompt-patrol` resets the session retry counter, prints a warning to `stderr` (or runs `onMaxRetries` if configured), and allows the agent to stop.
-- OS notifications (`osascript` / `notify-send`) are **strictly opt-in** via `Actions.Notify(...)`.
+- You can optionally enable OS desktop notifications (`osascript` on macOS, `notify-send` on Linux) by configuring `onMaxRetries: Actions.Notify(...)` (or using `Actions.Notify(...)` in any rule).
 
 ---
 
