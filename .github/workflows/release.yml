@@ -364,8 +364,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
-          registry-url: 'https://registry.npmjs.org'
+          node-version: '24'
 
       - uses: oven-sh/setup-bun@v2
 
@@ -399,26 +398,46 @@ jobs:
             --binaries-dir dist-binaries \
             --out-dir dist-npm
 
-      - name: Publish npm packages (platform binaries first, then main package)
+      - name: Publish npm packages (OIDC Trusted Publishing; optional NPM_TOKEN fallback)
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
           DRY_RUN: ${{ needs.plan.outputs.dry_run }}
           NPM_ACCESS: ${{ needs.plan.outputs.npm_access }}
           NPM_PROVENANCE: ${{ needs.plan.outputs.npm_provenance }}
         run: |
           set -euo pipefail
+          echo "Node $(node -v), npm $(npm -v)"
           node -e '
             const fs = require("node:fs");
+            const os = require("node:os");
+            const path = require("node:path");
             const { execFileSync } = require("node:child_process");
             const manifest = JSON.parse(fs.readFileSync("dist-npm/manifest.json", "utf8"));
             const dryRun = process.env.DRY_RUN === "true";
             const access = process.env.NPM_ACCESS || "public";
             const provenance = process.env.NPM_PROVENANCE === "true";
+            const token = (process.env.NPM_TOKEN || "").trim();
+
+            const npmEnv = { ...process.env };
+            delete npmEnv.NPM_TOKEN;
+            delete npmEnv.NODE_AUTH_TOKEN;
+
+            if (token && !dryRun) {
+              const npmrcPath = path.join(os.tmpdir(), "prompt-patrol-publish.npmrc");
+              fs.writeFileSync(npmrcPath, `//registry.npmjs.org/:_authToken=${token}\n`, { mode: 0o600 });
+              npmEnv.NPM_CONFIG_USERCONFIG = npmrcPath;
+              console.log("Using NPM_TOKEN secret for npm authentication.");
+            } else if (!dryRun) {
+              console.log("Using npm OIDC Trusted Publishing (no NPM_TOKEN secret configured).");
+            }
 
             for (const pkg of manifest.packages) {
               if (!dryRun) {
                 try {
-                  execFileSync("npm", ["view", `${pkg.name}@${manifest.version}`, "version"], { stdio: "ignore" });
+                  execFileSync("npm", ["view", `${pkg.name}@${manifest.version}`, "version"], {
+                    stdio: "ignore",
+                    env: npmEnv,
+                  });
                   console.log(`Skipping ${pkg.name}@${manifest.version} (already published)`);
                   continue;
                 } catch {}
@@ -427,7 +446,7 @@ jobs:
               if (provenance && !dryRun) args.push("--provenance");
               if (dryRun) args.push("--dry-run");
               console.log(`> (${pkg.name}) npm ${args.join(" ")}`);
-              execFileSync("npm", args, { cwd: pkg.dir, stdio: "inherit" });
+              execFileSync("npm", args, { cwd: pkg.dir, stdio: "inherit", env: npmEnv });
             }
           '
 

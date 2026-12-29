@@ -65,7 +65,7 @@ if (!rawVersion || !binariesDir || !outDir) {
 
 const version = rawVersion.replace(/^v/, '');
 const vendorsConfig = JSON.parse(fs.readFileSync(path.join(rootDir, 'release-vendors.json'), 'utf8'));
-const repoUrl = `https://github.com/${vendorsConfig.repository}.git`;
+const repoUrl = `git+https://github.com/${vendorsConfig.repository}.git`;
 const binaryName = vendorsConfig.binaryName || 'prompt-patrol';
 const mainPkgSrcDir = path.join(rootDir, 'packages/prompt-patrol');
 const mainPkgDistDir = path.join(mainPkgSrcDir, 'dist');

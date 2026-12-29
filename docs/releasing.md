@@ -76,10 +76,19 @@ Follows the SWC / Biome / esbuild multi-package architecture:
   - `@prompt-patrol/cli-win32-x64-msvc`
 - **Main package (`prompt-patrol`)**: ships both the compiled TypeScript DSL (`dist/`) and the CLI shim (`bin/prompt-patrol.cjs`), with `optionalDependencies` pointing to the matching `@prompt-patrol/cli-*` version. Users get both `npx prompt-patrol` and `import { rules } from 'prompt-patrol'`.
 
-**Setup:**
-1. Create the `@prompt-patrol` organization on npmjs.com.
-2. Add an automation token as repository secret `NPM_TOKEN` (or configure npm Trusted Publishing for the packages; `--provenance` is enabled automatically).
-3. Set `vendors.npm.enabled = true` in `release-vendors.json` (or set repo variable `RELEASE_VENDOR_NPM=true`).
+**Setup (OIDC Trusted Publishing — no `NPM_TOKEN` secret needed):**
+The workflow uses Node 24 (`npm >= 11.5.1`) with `id-token: write` and authenticates via npm OIDC Trusted Publishing automatically (provenance is attached automatically; `NPM_TOKEN` is only used as an optional fallback if explicitly configured).
+
+Because npm does not have "Pending Publishers", each package must exist on npmjs.com once before you can attach a Trusted Publisher:
+
+1. Create the `@prompt-patrol` organization on npmjs.com (free for public packages).
+2. Run a one-time local bootstrap right before your first release (new trusted publishers expire if their first OIDC publish does not run within **2 days**):
+   - Log in locally (`npm login`, with npm ≥ 11.15.0 for `npm trust`).
+   - Publish a `0.0.0` placeholder for `prompt-patrol` and each of the 7 `@prompt-patrol/cli-*` packages with `"repository": { "type": "git", "url": "git+https://github.com/nalejandroveron/prompt-patrol.git" }`.
+   - Bind OIDC Trusted Publishing to `release.yml` for all 8 packages via `npm trust github <pkg> --repo nalejandroveron/prompt-patrol --file release.yml --allow-publish --yes`.
+3. Enable npm publishing via `release-vendors.json` (`vendors.npm.enabled = true`) or repo variable `RELEASE_VENDOR_NPM=true`.
+
+*(Alternative: if you prefer not to bootstrap locally, set repository secret `NPM_TOKEN` with a granular token for the first publish, then switch to Trusted Publishing afterward and delete the secret.)*
 
 ### 3. PyPI (`pypi`)
 Uses `maturin` with `bindings = "bin"` (the same pattern used by Astral's `ruff` and `uv`):

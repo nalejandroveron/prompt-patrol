@@ -5,7 +5,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/nalejandroveron/prompt-patrol.git",
+    "url": "git+https://github.com/nalejandroveron/prompt-patrol.git",
     "directory": "packages/prompt-patrol"
   },
   "keywords": [
