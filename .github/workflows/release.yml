@@ -221,7 +221,7 @@ jobs:
   build-binaries:
     name: Build (${{ matrix.rust_target }})
     needs: [plan]
-    if: needs.plan.outputs.needs_binaries == 'true'
+    if: always() && !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.needs_binaries == 'true'
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -310,9 +310,14 @@ jobs:
     name: Publish GitHub Releases
     needs: [plan, build-binaries]
     if: >-
-      needs.plan.outputs.github_enabled == 'true' ||
-      needs.plan.outputs.homebrew_enabled == 'true' ||
-      needs.plan.outputs.scoop_enabled == 'true'
+      always() && !cancelled() &&
+      needs.plan.result == 'success' &&
+      needs.build-binaries.result == 'success' &&
+      (
+        needs.plan.outputs.github_enabled == 'true' ||
+        needs.plan.outputs.homebrew_enabled == 'true' ||
+        needs.plan.outputs.scoop_enabled == 'true'
+      )
     runs-on: ubuntu-22.04
     permissions:
       contents: write
@@ -434,7 +439,11 @@ jobs:
   publish-npm:
     name: Publish npm
     needs: [plan, build-binaries]
-    if: needs.plan.outputs.npm_enabled == 'true'
+    if: >-
+      always() && !cancelled() &&
+      needs.plan.result == 'success' &&
+      needs.build-binaries.result == 'success' &&
+      needs.plan.outputs.npm_enabled == 'true'
     runs-on: ubuntu-22.04
     permissions:
       contents: read
@@ -518,7 +527,7 @@ jobs:
   build-pypi:
     name: Build PyPI wheel (${{ matrix.target }})
     needs: [plan]
-    if: needs.plan.outputs.pypi_enabled == 'true'
+    if: always() && !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.pypi_enabled == 'true'
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -549,7 +558,7 @@ jobs:
   build-pypi-sdist:
     name: Build PyPI sdist
     needs: [plan]
-    if: needs.plan.outputs.pypi_enabled == 'true' && needs.plan.outputs.pypi_sdist == 'true'
+    if: always() && !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.pypi_enabled == 'true' && needs.plan.outputs.pypi_sdist == 'true'
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -572,7 +581,8 @@ jobs:
     name: Publish PyPI
     needs: [plan, build-pypi, build-pypi-sdist]
     if: >-
-      always() &&
+      always() && !cancelled() &&
+      needs.plan.result == 'success' &&
       needs.plan.outputs.pypi_enabled == 'true' &&
       needs.build-pypi.result == 'success' &&
       (needs.build-pypi-sdist.result == 'success' || needs.build-pypi-sdist.result == 'skipped')
@@ -602,7 +612,7 @@ jobs:
   publish-crates:
     name: Publish crates.io
     needs: [plan]
-    if: needs.plan.outputs.crates_enabled == 'true'
+    if: always() && !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.crates_enabled == 'true'
     runs-on: ubuntu-22.04
     permissions:
       contents: read
@@ -667,8 +677,13 @@ jobs:
     name: Publish Homebrew & Scoop Manifests
     needs: [plan, publish-github]
     if: >-
-      needs.plan.outputs.homebrew_enabled == 'true' ||
-      needs.plan.outputs.scoop_enabled == 'true'
+      always() && !cancelled() &&
+      needs.plan.result == 'success' &&
+      needs.publish-github.result == 'success' &&
+      (
+        needs.plan.outputs.homebrew_enabled == 'true' ||
+        needs.plan.outputs.scoop_enabled == 'true'
+      )
     runs-on: ubuntu-22.04
     permissions:
       contents: write
