@@ -1,0 +1,630 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to publish (e.g. v0.1.0). Leave empty for latest tag (or HEAD in dry-run).'
+        required: false
+        type: string
+        default: ''
+      dry_run:
+        description: 'Build, stage, and validate all enabled vendors without publishing'
+        required: false
+        type: boolean
+        default: false
+      github:
+        description: 'GitHub Releases + shell/PowerShell installers'
+        required: false
+        type: choice
+        default: config
+        options: [config, 'true', 'false']
+      npm:
+        description: 'npm (`prompt-patrol` + `@prompt-patrol/cli-*`)'
+        required: false
+        type: choice
+        default: config
+        options: [config, 'true', 'false']
+      pypi:
+        description: 'PyPI (`prompt-patrol` wheels via maturin)'
+        required: false
+        type: choice
+        default: config
+        options: [config, 'true', 'false']
+      crates:
+        description: 'crates.io (`prompt-patrol-*` + `prompt-patrol`)'
+        required: false
+        type: choice
+        default: config
+        options: [config, 'true', 'false']
+      homebrew:
+        description: 'Homebrew tap (`Formula/prompt-patrol.rb`)'
+        required: false
+        type: choice
+        default: config
+        options: [config, 'true', 'false']
+
+permissions:
+  contents: write
+  pull-requests: write
+  id-token: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # 1. Automated Release PR (release-plz-style across Cargo, npm, and PyPI)
+  # ---------------------------------------------------------------------------
+  release-please:
+    name: Release PR (release-please)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-22.04
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+    steps:
+      - name: Run release-please
+        id: release
+        uses: googleapis/release-please-action@v4
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  # ---------------------------------------------------------------------------
+  # 2. Resolve active vendors & build matrices
+  # ---------------------------------------------------------------------------
+  plan:
+    name: Resolve Vendor Release Plan
+    needs: [release-please]
+    if: >-
+      always() && !failure() && !cancelled() && (
+        github.event_name == 'workflow_dispatch' ||
+        startsWith(github.ref, 'refs/tags/v') ||
+        needs.release-please.outputs.release_created == 'true'
+      )
+    runs-on: ubuntu-22.04
+    outputs:
+      tag: ${{ steps.resolve.outputs.tag }}
+      version: ${{ steps.resolve.outputs.version }}
+      checkout_ref: ${{ steps.resolve.outputs.checkout_ref }}
+      dry_run: ${{ steps.resolve.outputs.dry_run }}
+      repository: ${{ steps.vendors.outputs.repository }}
+      binary_name: ${{ steps.vendors.outputs.binary_name }}
+      github_enabled: ${{ steps.vendors.outputs.github_enabled }}
+      github_installer: ${{ steps.vendors.outputs.github_installer }}
+      npm_enabled: ${{ steps.vendors.outputs.npm_enabled }}
+      npm_access: ${{ steps.vendors.outputs.npm_access }}
+      npm_provenance: ${{ steps.vendors.outputs.npm_provenance }}
+      pypi_enabled: ${{ steps.vendors.outputs.pypi_enabled }}
+      pypi_sdist: ${{ steps.vendors.outputs.pypi_sdist }}
+      crates_enabled: ${{ steps.vendors.outputs.crates_enabled }}
+      crates_packages: ${{ steps.vendors.outputs.crates_packages }}
+      homebrew_enabled: ${{ steps.vendors.outputs.homebrew_enabled }}
+      homebrew_tap: ${{ steps.vendors.outputs.homebrew_tap }}
+      homebrew_formula: ${{ steps.vendors.outputs.homebrew_formula }}
+      needs_binaries: ${{ steps.vendors.outputs.needs_binaries }}
+      binary_matrix: ${{ steps.vendors.outputs.binary_matrix }}
+      pypi_matrix: ${{ steps.vendors.outputs.pypi_matrix }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve release tag and mode
+        id: resolve
+        shell: bash
+        env:
+          RP_CREATED: ${{ needs.release-please.outputs.release_created }}
+          RP_TAG: ${{ needs.release-please.outputs.tag_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          DRY_RUN="false"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "$INPUT_DRY_RUN" = "true" ]; then
+            DRY_RUN="true"
+          fi
+
+          if [ "$RP_CREATED" = "true" ] && [ -n "$RP_TAG" ]; then
+            TAG="$RP_TAG"
+            CHECKOUT_REF="$TAG"
+          elif [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            TAG="${{ github.ref_name }}"
+            CHECKOUT_REF="$TAG"
+          elif [ -n "$INPUT_TAG" ]; then
+            TAG="$INPUT_TAG"
+            CHECKOUT_REF="$TAG"
+          else
+            LATEST_TAG="$(git describe --tags --abbrev=0 2>/dev/null || true)"
+            if [ -n "$LATEST_TAG" ]; then
+              TAG="$LATEST_TAG"
+              CHECKOUT_REF="$TAG"
+            elif [ "$DRY_RUN" = "true" ]; then
+              CARGO_VER="$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n 1)"
+              TAG="v${CARGO_VER}"
+              CHECKOUT_REF="${{ github.sha }}"
+            else
+              echo "error: no git tag found. Pass 'tag' input or merge a release-please PR first." >&2
+              exit 1
+            fi
+          fi
+
+          VERSION="${TAG#v}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "checkout_ref=${CHECKOUT_REF}" >> "$GITHUB_OUTPUT"
+          echo "dry_run=${DRY_RUN}" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout release ref
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.resolve.outputs.checkout_ref }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Resolve enabled vendors from release-vendors.json
+        id: vendors
+        env:
+          VAR_VENDOR_GITHUB: ${{ vars.RELEASE_VENDOR_GITHUB }}
+          VAR_VENDOR_NPM: ${{ vars.RELEASE_VENDOR_NPM }}
+          VAR_VENDOR_PYPI: ${{ vars.RELEASE_VENDOR_PYPI }}
+          VAR_VENDOR_CRATES: ${{ vars.RELEASE_VENDOR_CRATES }}
+          VAR_VENDOR_HOMEBREW: ${{ vars.RELEASE_VENDOR_HOMEBREW }}
+          OVERRIDE_GITHUB: ${{ inputs.github }}
+          OVERRIDE_NPM: ${{ inputs.npm }}
+          OVERRIDE_PYPI: ${{ inputs.pypi }}
+          OVERRIDE_CRATES: ${{ inputs.crates }}
+          OVERRIDE_HOMEBREW: ${{ inputs.homebrew }}
+        run: |
+          node scripts/release/resolve-plan.mjs
+
+      - name: Write release plan summary
+        shell: bash
+        run: |
+          cat >> "$GITHUB_STEP_SUMMARY" <<EOF
+          ### Prompt Patrol Release Plan
+
+          - **Tag:** \`${{ steps.resolve.outputs.tag }}\` (\`${{ steps.resolve.outputs.version }}\`)
+          - **Ref:** \`${{ steps.resolve.outputs.checkout_ref }}\`
+          - **Dry run:** \`${{ steps.resolve.outputs.dry_run }}\`
+
+          | Vendor | Enabled |
+          | :--- | :--- |
+          | GitHub Releases + Installers | \`${{ steps.vendors.outputs.github_enabled }}\` |
+          | npm (\`prompt-patrol\` + \`@prompt-patrol/cli-*\`) | \`${{ steps.vendors.outputs.npm_enabled }}\` |
+          | PyPI (\`prompt-patrol\` maturin wheels) | \`${{ steps.vendors.outputs.pypi_enabled }}\` |
+          | crates.io (\`prompt-patrol\`) | \`${{ steps.vendors.outputs.crates_enabled }}\` |
+          | Homebrew (\`${{ steps.vendors.outputs.homebrew_tap }}\`) | \`${{ steps.vendors.outputs.homebrew_enabled }}\` |
+          EOF
+
+  # ---------------------------------------------------------------------------
+  # 3. Build cross-platform Rust binaries (shared by GitHub, npm, and Homebrew)
+  # ---------------------------------------------------------------------------
+  build-binaries:
+    name: Build (${{ matrix.rust_target }})
+    needs: [plan]
+    if: needs.plan.outputs.needs_binaries == 'true'
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.binary_matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.checkout_ref }}
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-${{ matrix.rust_target }}
+
+      - name: Install zig and cargo-zigbuild
+        if: matrix.build_tool == 'zigbuild'
+        uses: mlugg/setup-zig@v2
+        with:
+          version: 0.13.0
+
+      - name: Install cargo-zigbuild
+        if: matrix.build_tool == 'zigbuild'
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-zigbuild
+
+      - name: Build release binary (cargo)
+        if: matrix.build_tool == 'cargo'
+        run: cargo build --release --package prompt-patrol --bin prompt-patrol --target ${{ matrix.rust_target }}
+
+      - name: Build release binary (cargo-zigbuild)
+        if: matrix.build_tool == 'zigbuild'
+        run: cargo zigbuild --release --package prompt-patrol --bin prompt-patrol --target ${{ matrix.zig_target }}
+
+      - name: Package binary & archive (Unix)
+        if: matrix.os != 'win32'
+        shell: bash
+        run: |
+          set -euo pipefail
+          BIN_NAME="${{ needs.plan.outputs.binary_name }}"
+          TAG="${{ needs.plan.outputs.tag }}"
+          TARGET="${{ matrix.rust_target }}"
+          BIN_PATH="target/${TARGET}/release/${BIN_NAME}"
+
+          strip "$BIN_PATH" 2>/dev/null || true
+          chmod +x "$BIN_PATH"
+
+          mkdir -p "staged-bin/${TARGET}" "staged-archive"
+          cp "$BIN_PATH" "staged-bin/${TARGET}/${BIN_NAME}"
+          tar -C "staged-bin/${TARGET}" -czf "staged-archive/${BIN_NAME}-${TAG}-${TARGET}.tar.gz" "${BIN_NAME}"
+
+      - name: Package binary & archive (Windows)
+        if: matrix.os == 'win32'
+        shell: pwsh
+        run: |
+          $BinName = "${{ needs.plan.outputs.binary_name }}"
+          $Tag = "${{ needs.plan.outputs.tag }}"
+          $Target = "${{ matrix.rust_target }}"
+          $BinPath = "target\$Target\release\$BinName.exe"
+
+          New-Item -ItemType Directory -Force -Path "staged-bin\$Target", "staged-archive" | Out-Null
+          Copy-Item $BinPath "staged-bin\$Target\$BinName.exe"
+          Compress-Archive -Path "staged-bin\$Target\$BinName.exe" -DestinationPath "staged-archive\$BinName-$Tag-$Target.zip" -Force
+
+      - name: Upload raw binary artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: binary-${{ matrix.rust_target }}
+          path: staged-bin/${{ matrix.rust_target }}/*
+          retention-days: 5
+
+      - name: Upload release archive artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: archive-${{ matrix.rust_target }}
+          path: staged-archive/*
+          retention-days: 5
+
+  # ---------------------------------------------------------------------------
+  # 4. Vendor: GitHub Releases + Checksums + Installers
+  # ---------------------------------------------------------------------------
+  publish-github:
+    name: Publish GitHub Releases
+    needs: [plan, build-binaries]
+    if: needs.plan.outputs.github_enabled == 'true' || needs.plan.outputs.homebrew_enabled == 'true'
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.checkout_ref }}
+
+      - name: Download all release archives
+        uses: actions/download-artifact@v4
+        with:
+          pattern: archive-*
+          merge-multiple: true
+          path: release-assets
+
+      - name: Generate SHA256SUMS.txt and installers
+        shell: bash
+        run: |
+          set -euo pipefail
+          REPO="${{ needs.plan.outputs.repository }}"
+          (cd release-assets && sha256sum *.tar.gz *.zip > SHA256SUMS.txt)
+
+          if [ "${{ needs.plan.outputs.github_installer }}" = "true" ]; then
+            sed "s|nalejandroveron/prompt-patrol|${REPO}|g" scripts/release/install.sh > release-assets/prompt-patrol-installer.sh
+            sed "s|nalejandroveron/prompt-patrol|${REPO}|g" scripts/release/install.ps1 > release-assets/prompt-patrol-installer.ps1
+            chmod +x release-assets/prompt-patrol-installer.sh
+          fi
+
+          ls -lh release-assets/
+          cat release-assets/SHA256SUMS.txt
+
+      - name: Upload SHA256SUMS artifact for Homebrew
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-checksums
+          path: release-assets/SHA256SUMS.txt
+          retention-days: 5
+
+      - name: Upload assets to GitHub Release
+        if: needs.plan.outputs.github_enabled == 'true' && needs.plan.outputs.dry_run != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ needs.plan.outputs.tag }}"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --title "$TAG" --generate-notes
+          fi
+          gh release upload "$TAG" release-assets/* --clobber
+
+  # ---------------------------------------------------------------------------
+  # 5. Vendor: npm (`@prompt-patrol/cli-*` platform packages + `prompt-patrol`)
+  # ---------------------------------------------------------------------------
+  publish-npm:
+    name: Publish npm
+    needs: [plan, build-binaries]
+    if: needs.plan.outputs.npm_enabled == 'true'
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.checkout_ref }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          registry-url: 'https://registry.npmjs.org'
+
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Build TypeScript DSL
+        run: |
+          bun install --frozen-lockfile
+          bun run build:ts
+          bun run test:ts
+
+      - name: Download built Rust binaries
+        uses: actions/download-artifact@v4
+        with:
+          pattern: binary-*
+          path: dist-binaries-raw
+
+      - name: Organize binaries by rust target
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist-binaries
+          for dir in dist-binaries-raw/binary-*; do
+            target="${dir#dist-binaries-raw/binary-}"
+            mkdir -p "dist-binaries/${target}"
+            cp -r "${dir}"/* "dist-binaries/${target}/"
+          done
+
+      - name: Stage npm packages
+        run: |
+          node scripts/release/stage-npm.mjs \
+            --version "${{ needs.plan.outputs.version }}" \
+            --binaries-dir dist-binaries \
+            --out-dir dist-npm
+
+      - name: Publish npm packages (platform binaries first, then main package)
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          DRY_RUN: ${{ needs.plan.outputs.dry_run }}
+          NPM_ACCESS: ${{ needs.plan.outputs.npm_access }}
+          NPM_PROVENANCE: ${{ needs.plan.outputs.npm_provenance }}
+        run: |
+          set -euo pipefail
+          node -e '
+            const fs = require("node:fs");
+            const { execFileSync } = require("node:child_process");
+            const manifest = JSON.parse(fs.readFileSync("dist-npm/manifest.json", "utf8"));
+            const dryRun = process.env.DRY_RUN === "true";
+            const access = process.env.NPM_ACCESS || "public";
+            const provenance = process.env.NPM_PROVENANCE === "true";
+
+            for (const pkg of manifest.packages) {
+              if (!dryRun) {
+                try {
+                  execFileSync("npm", ["view", `${pkg.name}@${manifest.version}`, "version"], { stdio: "ignore" });
+                  console.log(`Skipping ${pkg.name}@${manifest.version} (already published)`);
+                  continue;
+                } catch {}
+              }
+              const args = ["publish", "--access", access];
+              if (provenance && !dryRun) args.push("--provenance");
+              if (dryRun) args.push("--dry-run");
+              console.log(`> (${pkg.name}) npm ${args.join(" ")}`);
+              execFileSync("npm", args, { cwd: pkg.dir, stdio: "inherit" });
+            }
+          '
+
+  # ---------------------------------------------------------------------------
+  # 6. Vendor: PyPI (`prompt-patrol` native wheels + Python DSL via maturin)
+  # ---------------------------------------------------------------------------
+  build-pypi:
+    name: Build PyPI wheel (${{ matrix.target }})
+    needs: [plan]
+    if: needs.plan.outputs.pypi_enabled == 'true'
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.pypi_matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.checkout_ref }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Build maturin wheel
+        uses: PyO3/maturin-action@v1
+        with:
+          target: ${{ matrix.target }}
+          args: ${{ matrix.args }}
+          zig: ${{ matrix.zig }}
+
+      - name: Upload wheel
+        uses: actions/upload-artifact@v4
+        with:
+          name: pypi-wheel-${{ matrix.target }}
+          path: dist/*.whl
+          retention-days: 5
+
+  build-pypi-sdist:
+    name: Build PyPI sdist
+    needs: [plan]
+    if: needs.plan.outputs.pypi_enabled == 'true' && needs.plan.outputs.pypi_sdist == 'true'
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.checkout_ref }}
+
+      - uses: PyO3/maturin-action@v1
+        with:
+          command: sdist
+          args: --out dist
+
+      - name: Upload sdist
+        uses: actions/upload-artifact@v4
+        with:
+          name: pypi-sdist
+          path: dist/*.tar.gz
+          retention-days: 5
+
+  publish-pypi:
+    name: Publish PyPI
+    needs: [plan, build-pypi, build-pypi-sdist]
+    if: >-
+      always() &&
+      needs.plan.outputs.pypi_enabled == 'true' &&
+      needs.build-pypi.result == 'success' &&
+      (needs.build-pypi-sdist.result == 'success' || needs.build-pypi-sdist.result == 'skipped')
+    runs-on: ubuntu-22.04
+    permissions:
+      id-token: write
+    steps:
+      - name: Download wheels and sdist
+        uses: actions/download-artifact@v4
+        with:
+          pattern: pypi-*
+          merge-multiple: true
+          path: dist
+
+      - name: Inspect built Python artifacts
+        run: ls -lh dist/
+
+      - name: Publish to PyPI (OIDC Trusted Publishing)
+        if: needs.plan.outputs.dry_run != 'true'
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          skip-existing: true
+
+  # ---------------------------------------------------------------------------
+  # 7. Vendor: crates.io (`prompt-patrol-ir` -> engine -> adapters -> `prompt-patrol`)
+  # ---------------------------------------------------------------------------
+  publish-crates:
+    name: Publish crates.io
+    needs: [plan]
+    if: needs.plan.outputs.crates_enabled == 'true'
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.checkout_ref }}
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Verify embedded crate assets are in sync
+        run: node scripts/release/sync-crate-assets.mjs --check
+
+      - name: Publish workspace crates in dependency order
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+          DRY_RUN: ${{ needs.plan.outputs.dry_run }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          PACKAGES_JSON: ${{ needs.plan.outputs.crates_packages }}
+        run: |
+          set -euo pipefail
+          PACKAGES=$(node -e 'console.log(JSON.parse(process.env.PACKAGES_JSON).join(" "))')
+
+          if [ "$DRY_RUN" = "true" ]; then
+            echo "==> [dry-run] cargo package --workspace"
+            cargo package --workspace
+            exit 0
+          fi
+
+          for pkg in $PACKAGES; do
+            # Skip if this exact version is already live on crates.io (idempotent re-runs)
+            HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" -H "User-Agent: prompt-patrol-release" "https://crates.io/api/v1/crates/${pkg}/${VERSION}")
+            if [ "$HTTP_CODE" = "200" ]; then
+              echo "==> Skipping ${pkg}@${VERSION} (already published on crates.io)"
+              continue
+            fi
+
+            echo "==> Publishing ${pkg}@${VERSION}..."
+            cargo publish -p "$pkg"
+
+            # Wait briefly so crates.io index makes newly published workspace deps visible
+            sleep 25
+          done
+
+  # ---------------------------------------------------------------------------
+  # 8. Vendor: Homebrew tap (`Formula/prompt-patrol.rb`)
+  # ---------------------------------------------------------------------------
+  publish-homebrew:
+    name: Publish Homebrew Formula
+    needs: [plan, publish-github]
+    if: needs.plan.outputs.homebrew_enabled == 'true'
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.checkout_ref }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Download SHA256SUMS.txt
+        uses: actions/download-artifact@v4
+        with:
+          name: release-checksums
+          path: checksums
+
+      - name: Render Homebrew formula
+        run: |
+          node scripts/release/render-homebrew.mjs \
+            --version "${{ needs.plan.outputs.tag }}" \
+            --checksums checksums/SHA256SUMS.txt \
+            --repository "${{ needs.plan.outputs.repository }}" \
+            --out "Formula/${{ needs.plan.outputs.homebrew_formula }}.rb"
+          cat "Formula/${{ needs.plan.outputs.homebrew_formula }}.rb"
+
+      - name: Push formula to Homebrew tap
+        if: needs.plan.outputs.dry_run != 'true'
+        env:
+          TAP_REPO: ${{ needs.plan.outputs.homebrew_tap }}
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          FORMULA: ${{ needs.plan.outputs.homebrew_formula }}
+          TAG: ${{ needs.plan.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ -z "$TAP_TOKEN" ]; then
+            echo "error: HOMEBREW_TAP_TOKEN secret is required to push to ${TAP_REPO}" >&2
+            exit 1
+          fi
+          git clone "https://x-access-token:${TAP_TOKEN}@github.com/${TAP_REPO}.git" tap-repo
+          mkdir -p tap-repo/Formula
+          cp "Formula/${FORMULA}.rb" "tap-repo/Formula/${FORMULA}.rb"
+          cd tap-repo
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "Formula/${FORMULA}.rb"
+          if git diff --cached --quiet; then
+            echo "Formula/${FORMULA}.rb is already up to date."
+          else
+            git commit -m "chore(${FORMULA}): release ${TAG}"
+            git push origin HEAD
+          fi

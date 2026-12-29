@@ -535,13 +535,18 @@ mod tests {
 
     #[test]
     fn checked_in_schema_is_up_to_date() {
-        let schema_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        let Some(workspace_root) = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .parent()
-            .unwrap()
-            .parent()
-            .unwrap()
-            .join("schemas")
-            .join(SCHEMA_FILE_NAME);
+            .and_then(|p| p.parent())
+            .map(std::path::Path::to_path_buf)
+        else {
+            return;
+        };
+        // Skip workspace-level schema sync check when compiled from a standalone `.crate` tarball.
+        if !workspace_root.join("Cargo.toml").is_file() {
+            return;
+        }
+        let schema_path = workspace_root.join("schemas").join(SCHEMA_FILE_NAME);
         let checked_in = std::fs::read_to_string(&schema_path).unwrap_or_else(|e| {
             panic!(
                 "missing checked-in schema at {}: {e}\nRun `cargo run --bin prompt-patrol -- schema --out schemas/{SCHEMA_FILE_NAME}`",

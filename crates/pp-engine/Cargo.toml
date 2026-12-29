@@ -1,8 +1,14 @@
 [package]
-name = "pp-engine"
+name = "prompt-patrol-engine"
+description = "Cross-agent hook rule evaluation engine for Prompt Patrol"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
+
+[lib]
+name = "pp_engine"
+path = "src/lib.rs"
 
 [dependencies]
 chrono.workspace = true

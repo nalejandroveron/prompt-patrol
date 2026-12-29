@@ -171,6 +171,7 @@ Full examples in all five formats:
 | [**Agent Integrations**](./docs/agents.md) | Hook locations, tool mappings, capability matrix, and tips for Claude Code, Codex CLI (including git worktrees), Antigravity, and OpenCode |
 | [**Built-in Skills & `/pp:learn`**](./docs/skills.md) | Turning conversation corrections into verified rules with `/pp:learn`, repo-only skill layout, `--no-skills`, and safe auto-updates |
 | [**CLI Reference**](./docs/cli-reference.md) | Every command (`init`, `install`, `uninstall`, `sync`, `simulate`, `audit`, `skills`, `schema`, `doctor`, `sdk-path`), flags, and environment variables |
+| [**Multi-Vendor Releasing**](./docs/releasing.md) | Automated `release-please` PRs, `release-vendors.json` toggles, and publishing to GitHub Releases, npm (`@prompt-patrol/cli-*`), PyPI (`maturin`), crates.io, and Homebrew |
 | [**JSON Schema**](./schemas/policy.ir.schema.json) | Schema for editor validation and authoring YAML/JSON configs |
 
 ---

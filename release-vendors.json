@@ -1,0 +1,111 @@
+{
+  "$schema": "./schemas/release-vendors.schema.json",
+  "repository": "nalejandroveron/prompt-patrol",
+  "packageName": "prompt-patrol",
+  "binaryName": "prompt-patrol",
+  "vendors": {
+    "github": {
+      "enabled": true,
+      "installer": true
+    },
+    "npm": {
+      "enabled": false,
+      "package": "prompt-patrol",
+      "platformScope": "@prompt-patrol",
+      "access": "public",
+      "provenance": true
+    },
+    "pypi": {
+      "enabled": false,
+      "package": "prompt-patrol",
+      "sdist": true
+    },
+    "crates": {
+      "enabled": false,
+      "packages": [
+        "prompt-patrol-ir",
+        "prompt-patrol-engine",
+        "prompt-patrol-adapters",
+        "prompt-patrol"
+      ]
+    },
+    "homebrew": {
+      "enabled": false,
+      "tap": "nalejandroveron/homebrew-tap",
+      "formula": "prompt-patrol"
+    }
+  },
+  "targets": [
+    {
+      "rustTarget": "aarch64-apple-darwin",
+      "runner": "macos-14",
+      "buildTool": "cargo",
+      "os": "darwin",
+      "arch": "arm64",
+      "npmPackage": "@prompt-patrol/cli-darwin-arm64",
+      "archive": "tar.gz"
+    },
+    {
+      "rustTarget": "x86_64-apple-darwin",
+      "runner": "macos-14",
+      "buildTool": "cargo",
+      "os": "darwin",
+      "arch": "x64",
+      "npmPackage": "@prompt-patrol/cli-darwin-x64",
+      "archive": "tar.gz"
+    },
+    {
+      "rustTarget": "x86_64-unknown-linux-gnu",
+      "runner": "ubuntu-22.04",
+      "buildTool": "zigbuild",
+      "zigTarget": "x86_64-unknown-linux-gnu.2.17",
+      "os": "linux",
+      "arch": "x64",
+      "libc": "gnu",
+      "npmPackage": "@prompt-patrol/cli-linux-x64-gnu",
+      "archive": "tar.gz"
+    },
+    {
+      "rustTarget": "aarch64-unknown-linux-gnu",
+      "runner": "ubuntu-22.04",
+      "buildTool": "zigbuild",
+      "zigTarget": "aarch64-unknown-linux-gnu.2.17",
+      "os": "linux",
+      "arch": "arm64",
+      "libc": "gnu",
+      "npmPackage": "@prompt-patrol/cli-linux-arm64-gnu",
+      "archive": "tar.gz"
+    },
+    {
+      "rustTarget": "x86_64-unknown-linux-musl",
+      "runner": "ubuntu-22.04",
+      "buildTool": "zigbuild",
+      "zigTarget": "x86_64-unknown-linux-musl",
+      "os": "linux",
+      "arch": "x64",
+      "libc": "musl",
+      "npmPackage": "@prompt-patrol/cli-linux-x64-musl",
+      "archive": "tar.gz"
+    },
+    {
+      "rustTarget": "aarch64-unknown-linux-musl",
+      "runner": "ubuntu-22.04",
+      "buildTool": "zigbuild",
+      "zigTarget": "aarch64-unknown-linux-musl",
+      "os": "linux",
+      "arch": "arm64",
+      "libc": "musl",
+      "npmPackage": "@prompt-patrol/cli-linux-arm64-musl",
+      "archive": "tar.gz"
+    },
+    {
+      "rustTarget": "x86_64-pc-windows-msvc",
+      "runner": "windows-latest",
+      "buildTool": "cargo",
+      "os": "win32",
+      "arch": "x64",
+      "npmPackage": "@prompt-patrol/cli-win32-x64-msvc",
+      "archive": "zip"
+    }
+  ]
+}

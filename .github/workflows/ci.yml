@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  PROMPT_PATROL_NO_NOTIFY: '1'
+
+jobs:
+  test:
+    name: Rust, TypeScript, Python & Release Config
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - uses: oven-sh/setup-bun@v2
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Verify embedded crate assets are in sync
+        run: node scripts/release/sync-crate-assets.mjs --check
+
+      - name: Validate release-vendors.json
+        run: node scripts/release/resolve-plan.mjs --check
+
+      - name: Build and test TypeScript SDK & CLI launcher
+        run: |
+          bun install --frozen-lockfile
+          bun run build:ts
+          bun run test:ts
+
+      - name: Test Python DSL
+        run: python3 -m unittest discover -s packages/prompt-patrol-py -v
+
+      - name: Test Rust workspace
+        run: cargo test --workspace

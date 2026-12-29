@@ -5,10 +5,9 @@ use std::hash::{Hash, Hasher};
 use std::path::PathBuf;
 
 /// Embedded TypeScript SDK sources compiled straight from `packages/prompt-patrol`
-/// so the standalone `prompt-patrol` binary can compile `prompt-patrol.config.ts` in any
-/// workspace without `node_modules`.
-const SDK_INDEX_TS: &str = include_str!("../../../packages/prompt-patrol/src/index.ts");
-const SDK_TYPES_TS: &str = include_str!("../../../packages/prompt-patrol/src/types.ts");
+/// (copied via `build.rs` so both workspace builds and standalone `.crate` builds work).
+const SDK_INDEX_TS: &str = include_str!(concat!(env!("OUT_DIR"), "/embedded/sdk-index.ts"));
+const SDK_TYPES_TS: &str = include_str!(concat!(env!("OUT_DIR"), "/embedded/sdk-types.ts"));
 const SDK_PACKAGE_JSON: &str = r#"{
   "name": "prompt-patrol",
   "type": "module",
@@ -20,7 +19,7 @@ const SDK_PACKAGE_JSON: &str = r#"{
 
 /// Embedded Python SDK compiled straight from `packages/prompt-patrol-py`
 /// so `prompt-patrol.config.py` works in any Python repo with zero `pip install`.
-const SDK_PYTHON_PY: &str = include_str!("../../../packages/prompt-patrol-py/prompt_patrol.py");
+const SDK_PYTHON_PY: &str = include_str!(concat!(env!("OUT_DIR"), "/embedded/sdk-python.py"));
 
 #[derive(Debug, Clone)]
 pub struct MaterializedSdk {
@@ -139,4 +138,48 @@ fn write_atomic(path: &PathBuf, content: &str) -> Result<()> {
         .with_context(|| format!("failed to write temporary SDK file {}", tmp.display()))?;
     fs::rename(&tmp, path).with_context(|| format!("failed to place SDK file {}", path.display()))?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::path::PathBuf;
+
+    #[test]
+    fn crate_assets_match_workspace_sources() {
+        let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let Some(workspace_root) = manifest_dir.parent().and_then(|p| p.parent()) else {
+            return;
+        };
+        if !workspace_root.join("Cargo.toml").is_file() {
+            return;
+        }
+
+        let pairs = [
+            ("packages/prompt-patrol/src/index.ts", "assets/sdk-index.ts"),
+            ("packages/prompt-patrol/src/types.ts", "assets/sdk-types.ts"),
+            (
+                "packages/prompt-patrol-py/prompt_patrol/__init__.py",
+                "assets/sdk-python.py",
+            ),
+            ("skills/pp-learn/SKILL.md", "assets/pp-learn.SKILL.md"),
+        ];
+
+        for (ws_rel, asset_rel) in pairs {
+            let ws_path = workspace_root.join(ws_rel);
+            let asset_path = manifest_dir.join(asset_rel);
+            let ws_bytes = fs::read(&ws_path)
+                .unwrap_or_else(|e| panic!("failed to read {}: {e}", ws_path.display()));
+            let asset_bytes = fs::read(&asset_path).unwrap_or_else(|e| {
+                panic!(
+                    "missing crate asset {} ({e}). Run `node scripts/release/sync-crate-assets.mjs`.",
+                    asset_path.display()
+                )
+            });
+            assert_eq!(
+                ws_bytes, asset_bytes,
+                "crate asset `{asset_rel}` is out of sync with `{ws_rel}`. Run `node scripts/release/sync-crate-assets.mjs`."
+            );
+        }
+    }
 }

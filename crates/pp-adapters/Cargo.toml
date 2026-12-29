@@ -1,8 +1,14 @@
 [package]
-name = "pp-adapters"
+name = "prompt-patrol-adapters"
+description = "Agent hook adapters for Claude Code, Codex CLI, Antigravity, and OpenCode"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
+
+[lib]
+name = "pp_adapters"
+path = "src/lib.rs"
 
 [dependencies]
 pp-engine.workspace = true

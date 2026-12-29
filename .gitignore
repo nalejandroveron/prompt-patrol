@@ -16,6 +16,13 @@ packages/*/dist/
 # Python
 __pycache__/
 *.py[cod]
+*.egg-info/
+wheels/
+
+# Release staging
+dist-release/
+dist-npm/
+dist-binaries/
 
 # OS
 .DS_Store

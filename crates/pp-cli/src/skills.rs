@@ -30,7 +30,7 @@ pub const BUILTIN_SKILLS: &[SkillDef] = &[SkillDef {
     command_name: "pp:learn",
     version: env!("CARGO_PKG_VERSION"),
     description: "Introspect conversation mistakes and turn them into verified workspace rules",
-    content: include_str!("../../../skills/pp-learn/SKILL.md"),
+    content: include_str!(concat!(env!("OUT_DIR"), "/embedded/pp-learn.SKILL.md")),
 }];
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
