@@ -1,12 +1,12 @@
 {
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Cross-agent hook router and Policy IR engine for Claude Code, Codex CLI, Antigravity, and OpenCode",
   "homepage": "https://github.com/nalejandroveron/prompt-patrol",
   "license": "MIT",
   "architecture": {
     "64bit": {
-      "url": "https://github.com/nalejandroveron/prompt-patrol/releases/download/v0.1.0/prompt-patrol-v0.1.0-x86_64-pc-windows-msvc.zip",
-      "hash": "39b3d3afd14d17aac90581df1295e1e05ef108ba6aca538b931ac33b67d2d03a"
+      "url": "https://github.com/nalejandroveron/prompt-patrol/releases/download/v0.2.0/prompt-patrol-v0.2.0-x86_64-pc-windows-msvc.zip",
+      "hash": "be826caffeb129629c0b3dc543ca3b3571d33adf0549c312fff0fbebe0316b2b"
     }
   },
   "bin": "prompt-patrol.exe",
