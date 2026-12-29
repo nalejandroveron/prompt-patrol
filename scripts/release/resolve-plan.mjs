@@ -104,46 +104,46 @@ const binaryMatrix = config.targets.map((t) => ({
 // PyPI maturin build matrix (`bindings = "bin"` -> one `py3-none-<platform>` wheel per OS/arch/libc)
 const pypiMatrix = [
   {
-    runner: 'macos-14',
+    runner: 'macos-latest',
     target: 'aarch64-apple-darwin',
     args: '--release --out dist',
-    zig: false,
+    manylinux: '',
   },
   {
-    runner: 'macos-14',
+    runner: 'macos-latest',
     target: 'x86_64-apple-darwin',
     args: '--release --out dist',
-    zig: false,
+    manylinux: '',
   },
   {
     runner: 'ubuntu-22.04',
     target: 'x86_64-unknown-linux-gnu',
-    args: '--release --out dist --compatibility manylinux_2_17',
-    zig: true,
+    args: '--release --out dist',
+    manylinux: '2_17',
   },
   {
     runner: 'ubuntu-22.04',
     target: 'aarch64-unknown-linux-gnu',
-    args: '--release --out dist --compatibility manylinux_2_17',
-    zig: true,
+    args: '--release --out dist',
+    manylinux: '2_17',
   },
   {
     runner: 'ubuntu-22.04',
     target: 'x86_64-unknown-linux-musl',
-    args: '--release --out dist --compatibility musllinux_1_2',
-    zig: true,
+    args: '--release --out dist',
+    manylinux: 'musllinux_1_2',
   },
   {
     runner: 'ubuntu-22.04',
     target: 'aarch64-unknown-linux-musl',
-    args: '--release --out dist --compatibility musllinux_1_2',
-    zig: true,
+    args: '--release --out dist',
+    manylinux: 'musllinux_1_2',
   },
   {
     runner: 'windows-latest',
     target: 'x86_64-pc-windows-msvc',
     args: '--release --out dist',
-    zig: false,
+    manylinux: '',
   },
 ];
 

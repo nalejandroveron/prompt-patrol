@@ -546,7 +546,7 @@ jobs:
         with:
           target: ${{ matrix.target }}
           args: ${{ matrix.args }}
-          zig: ${{ matrix.zig }}
+          manylinux: ${{ matrix.manylinux }}
 
       - name: Upload wheel
         uses: actions/upload-artifact@v4
