@@ -151,7 +151,9 @@ state/
 audit.jsonl
 ```
 
-Existing `.prompt-patrol/.gitignore` files are never overwritten, so you can customize it (for example, remove `policy.ir.json` if your team wants to commit the precompiled IR).
+Existing `.prompt-patrol/.gitignore` files are never overwritten, so you can customize it (for example, remove `policy.ir.json` if your team wants to commit the precompiled IR for teammates without Bun, Node, or Python).
+
+When `policy.ir.json` is gitignored, it acts as a local mtime cache: on a fresh clone, new git worktree, or after editing `prompt-patrol.config.*`, the next hook run automatically compiles and writes `.prompt-patrol/policy.ir.json`, and every subsequent hook call reads it directly in Rust (~10 ms).
 
 Commit `prompt-patrol.config.{ts,py,toml,yaml,json}` and `.prompt-patrol/.gitignore` (and optionally the static hook files if your team uses bare `--bin prompt-patrol`, or have each teammate run `prompt-patrol install --bin auto` once).
 

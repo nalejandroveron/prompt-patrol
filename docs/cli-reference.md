@@ -5,7 +5,7 @@
 ## Commands
 
 ### `prompt-patrol init`
-Scaffolds a workspace config file (`prompt-patrol.config.ts`, `.py`, `.toml`, `.yaml`, or `.json`).
+Scaffolds a workspace config file (`prompt-patrol.config.ts`, `.py`, `.toml`, `.yaml`, or `.json`) and creates `.prompt-patrol/.gitignore` (if missing) so runtime artifacts (`policy.ir.json`, `state/`, `audit.jsonl`) stay untracked.
 
 ```bash
 prompt-patrol init [OPTIONS]
@@ -41,7 +41,7 @@ prompt-patrol uninstall [--agents <list>] [--keep-skills]
 ---
 
 ### `prompt-patrol sync`
-Compiles and validates `prompt-patrol.config.{ts,json,yaml}` into `.prompt-patrol/policy.ir.json` (plus `.prompt-patrol/policy.ir.schema.json`), and auto-updates unmodified managed workspace skills.
+Compiles and validates `prompt-patrol.config.{ts,py,toml,json,yaml}` into `.prompt-patrol/policy.ir.json` (plus `.prompt-patrol/policy.ir.schema.json` and `.prompt-patrol/.gitignore` if missing), and auto-updates unmodified managed workspace skills.
 
 ```bash
 prompt-patrol sync [--config <path>]
@@ -137,6 +137,8 @@ Registered hooks invoke `prompt-patrol` directly with JSON on `stdin` and read a
 prompt-patrol --agent <claude|codex|antigravity|opencode> \
   <--session-start | --pre-invocation | --before-tool | --after-tool | --post-invocation | --before-stop>
 ```
+
+On each invocation, `prompt-patrol` reads the cached `.prompt-patrol/policy.ir.json` directly in Rust (~10 ms). If `policy.ir.json` is missing (for example in a fresh clone or new git worktree) or older than `prompt-patrol.config.*`, it automatically recompiles and refreshes the cache (and creates `.prompt-patrol/.gitignore` if missing).
 
 ---
 
