@@ -1,13 +1,37 @@
 (() => {
-  const INSTALL_COMMANDS = {
-    shell: "curl -fsSL https://github.com/nalejandroveron/prompt-patrol/releases/latest/download/prompt-patrol-installer.sh | sh",
-    powershell: "irm https://github.com/nalejandroveron/prompt-patrol/releases/latest/download/prompt-patrol-installer.ps1 | iex",
-    brew: "brew tap nalejandroveron/prompt-patrol https://github.com/nalejandroveron/prompt-patrol && brew install nalejandroveron/prompt-patrol/prompt-patrol",
-    scoop: "scoop bucket add prompt-patrol https://github.com/nalejandroveron/prompt-patrol; scoop install prompt-patrol/prompt-patrol",
-    npx: "npx prompt-patrol init --install --bin auto",
-    uvx: "uvx prompt-patrol init --format py --install --bin auto",
-    cargo: "cargo install prompt-patrol",
-    nix: "nix profile install github:nalejandroveron/prompt-patrol",
+  const INSTALL_OPTIONS = {
+    npx: {
+      cmd: "npx prompt-patrol init --install --bin auto",
+      followup: "Scaffolds <code>prompt-patrol.config.ts</code>, wires all 4 agents, and installs <code>/pp:learn</code>.",
+    },
+    shell: {
+      cmd: "curl -fsSL https://github.com/nalejandroveron/prompt-patrol/releases/latest/download/prompt-patrol-installer.sh | sh",
+      followup: "Then run <code>prompt-patrol init --install --bin auto</code> inside any repository root.",
+    },
+    brew: {
+      cmd: "brew tap nalejandroveron/prompt-patrol https://github.com/nalejandroveron/prompt-patrol && brew install nalejandroveron/prompt-patrol/prompt-patrol",
+      followup: "Then run <code>prompt-patrol init --install --bin auto</code> inside any repository root.",
+    },
+    uvx: {
+      cmd: "uvx prompt-patrol init --format py --install --bin auto",
+      followup: "Scaffolds <code>prompt-patrol.config.py</code>, wires all 4 agents, and installs <code>/pp:learn</code>.",
+    },
+    cargo: {
+      cmd: "cargo install prompt-patrol",
+      followup: "Then run <code>prompt-patrol init --install --bin auto</code> inside any repository root.",
+    },
+    powershell: {
+      cmd: "irm https://github.com/nalejandroveron/prompt-patrol/releases/latest/download/prompt-patrol-installer.ps1 | iex",
+      followup: "Then run <code>prompt-patrol init --install --bin auto</code> inside any repository root.",
+    },
+    scoop: {
+      cmd: "scoop bucket add prompt-patrol https://github.com/nalejandroveron/prompt-patrol; scoop install prompt-patrol/prompt-patrol",
+      followup: "Then run <code>prompt-patrol init --install --bin auto</code> inside any repository root.",
+    },
+    nix: {
+      cmd: "nix profile install github:nalejandroveron/prompt-patrol",
+      followup: "Then run <code>prompt-patrol init --install --bin auto</code> inside any repository root.",
+    },
   };
 
   const AGENT_NATIVE_TOOL = {
@@ -159,7 +183,7 @@
       decision: "Ask (fallback: Deny)",
       reason: "Database schema push requires explicit approval.",
       highlightLabel: "Cross-agent safety behavior",
-      highlightValue: "Prompts on Claude/Antigravity; fails closed to Deny on Codex/OpenCode.",
+      highlightValue: "Prompts on Claude and Antigravity; fails closed to Deny on Codex and OpenCode.",
       latency: "9 ms",
     },
     stop: {
@@ -173,7 +197,7 @@
       reason: "Remove debug statements (console.log, debugger, .only) from src/ before finishing.",
       highlightLabel: "Feedback injected back to agent",
       highlightValue: "Remove debug statements (console.log, debugger, .only) from src/ before finishing.",
-      latency: "12 ms",
+      latency: "11 ms",
     },
   };
 
@@ -257,7 +281,7 @@
         decision: "Ask (fallback: Deny)",
         reason: "Database schema push requires explicit approval.",
         highlightLabel: "Cross-agent safety behavior",
-        highlightValue: "Prompts on Claude/Antigravity; fails closed to Deny on Codex/OpenCode.",
+        highlightValue: "Prompts on Claude and Antigravity; fails closed to Deny on Codex and OpenCode.",
         latency: "9 ms",
       };
     }
@@ -279,6 +303,8 @@
   const FORMAT_CONFIGS = {
     ts: {
       filename: "prompt-patrol.config.ts",
+      note: "Embedded TypeScript SDK provides full autocomplete without installing packages into node_modules.",
+      init: "prompt-patrol init --install --bin auto",
       code: `import {
   rules, Rule, and, or,
   IfTool, IfGitBranch, IfGitDiff, IfExec,
@@ -327,6 +353,8 @@ export default rules({
     },
     py: {
       filename: "prompt-patrol.config.py",
+      note: "Embedded Python SDK works without creating a virtualenv or adding dependencies to pyproject.toml.",
+      init: "prompt-patrol init --format py --install --bin auto",
       code: `import re
 from prompt_patrol import (
     Actions, Context, IfExec, IfGitDiff, IfTool,
@@ -375,6 +403,8 @@ policy = rules(
     },
     toml: {
       filename: "prompt-patrol.config.toml",
+      note: "Loaded directly by the Rust runtime with Taplo / Even Better TOML JSON Schema autocomplete.",
+      init: "prompt-patrol init --format toml --install --bin auto",
       code: `#:schema ./.prompt-patrol/policy.ir.schema.json
 version = 1
 onError = "fail-closed"
@@ -423,6 +453,8 @@ reason = "Remove debug/placeholder macros before finishing."`,
     },
     yaml: {
       filename: "prompt-patrol.config.yaml",
+      note: "Loaded natively with yaml-language-server schema validation — no compilation step needed.",
+      init: "prompt-patrol init --format yaml --install --bin auto",
       code: `# yaml-language-server: $schema=./.prompt-patrol/policy.ir.schema.json
 version: 1
 onError: fail-closed
@@ -467,6 +499,8 @@ AfterTool:
     },
     json: {
       filename: "prompt-patrol.config.json",
+      note: "Zero-overhead declarative IR with built-in $schema support across VS Code, Cursor, and JetBrains.",
+      init: "prompt-patrol init --format json --install --bin auto",
       code: `{
   "$schema": "./.prompt-patrol/policy.ir.schema.json",
   "version": 1,
@@ -609,7 +643,7 @@ AfterTool:
   const LADDER_DATA = {
     4: {
       kicker: "Level 4 · Deterministic prevention",
-      title: "Block or rewrite before the tool ever executes.",
+      title: "Block or rewrite before the tool ever executes",
       body: "Choose Level 4 for hard safety walls, forbidden files, protected branches, wrong package managers, or mistakes the model repeatedly ignores. Prefer ReplaceCommand over Deny when an automatic rewrite is unambiguous.",
       code: `Rule({
   id: 'lock-generated-files',
@@ -626,7 +660,7 @@ AfterTool:
     },
     3: {
       kicker: "Level 3 · Post-action verification",
-      title: "Auto-format after edits or gate completion at BeforeStop.",
+      title: "Auto-format after edits or gate completion at BeforeStop",
       body: "Use Level 3 when an agent should stay free to write code, then have deterministic checks verify the resulting diff, run formatters, or catch debug leftovers before the turn ends.",
       code: `Rule({
   id: 'no-debug-leftovers',
@@ -643,7 +677,7 @@ AfterTool:
     },
     2: {
       kicker: "Level 2 · Scoped just-in-time context",
-      title: "Inject concise workflow reminders without repeating every turn.",
+      title: "Inject concise workflow reminders without repeating every turn",
       body: "When a rule requires multi-step judgment rather than a regex, /pp:learn uses IfInvocation({ firstOnly: true }) or a scoped skill so guidance arrives once without polluting every tool call.",
       code: `Rule({
   id: 'remind-targeted-tests',
@@ -657,7 +691,7 @@ AfterTool:
     },
     1: {
       kicker: "Level 1 · Semantic taste and architecture",
-      title: "Keep purely subjective conventions in AGENTS.md.",
+      title: "Keep purely subjective conventions in AGENTS.md",
       body: "If a mistake cannot be checked deterministically by a tool payload, git diff, or script, /pp:learn refuses to invent a brittle regex and proposes a crisp 1 to 2 line addition to AGENTS.md instead.",
       code: `# AGENTS.md
 - Prefer small, composable domain helpers over deep class hierarchies.`,
@@ -692,15 +726,18 @@ AfterTool:
 
   // Install tabs
   const installCmdEl = document.getElementById("install-cmd");
+  const installFollowupEl = document.getElementById("install-followup");
   document.querySelectorAll("[data-install]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const key = btn.getAttribute("data-install");
-      if (!key || !INSTALL_COMMANDS[key]) return;
+      const entry = key ? INSTALL_OPTIONS[key] : null;
+      if (!entry) return;
       document.querySelectorAll("[data-install]").forEach((b) => {
         b.classList.toggle("is-active", b === btn);
         b.setAttribute("aria-selected", String(b === btn));
       });
-      installCmdEl.textContent = INSTALL_COMMANDS[key];
+      if (installCmdEl) installCmdEl.textContent = entry.cmd;
+      if (installFollowupEl) installFollowupEl.innerHTML = entry.followup;
     });
   });
 
@@ -715,6 +752,21 @@ AfterTool:
   const simHighlightLabel = document.getElementById("sim-highlight-label");
   const simHighlightValue = document.getElementById("sim-highlight-value");
   const simWireJson = document.getElementById("sim-wire-json");
+
+  function syncAgentTabs() {
+    document.querySelectorAll("[data-sim-agent]").forEach((b) => {
+      const active = b.getAttribute("data-sim-agent") === currentAgent;
+      b.classList.toggle("is-active", active);
+      b.setAttribute("aria-selected", String(active));
+    });
+  }
+
+  function syncScenarioButtons() {
+    document.querySelectorAll("[data-scenario]").forEach((b) => {
+      const active = !customScenario && b.getAttribute("data-scenario") === currentScenarioKey;
+      b.classList.toggle("is-active", active);
+    });
+  }
 
   function renderSimulator() {
     const sc = customScenario || PRESET_SCENARIOS[currentScenarioKey];
@@ -747,10 +799,7 @@ AfterTool:
   document.querySelectorAll("[data-sim-agent]").forEach((btn) => {
     btn.addEventListener("click", () => {
       currentAgent = btn.getAttribute("data-sim-agent") || "claude";
-      document.querySelectorAll("[data-sim-agent]").forEach((b) => {
-        b.classList.toggle("is-active", b === btn);
-        b.setAttribute("aria-selected", String(b === btn));
-      });
+      syncAgentTabs();
       renderSimulator();
     });
   });
@@ -759,10 +808,26 @@ AfterTool:
     btn.addEventListener("click", () => {
       customScenario = null;
       currentScenarioKey = btn.getAttribute("data-scenario") || "rewrite";
-      document.querySelectorAll("[data-scenario]").forEach((b) => {
-        b.classList.toggle("is-active", b === btn);
-      });
+      syncScenarioButtons();
       renderSimulator();
+    });
+  });
+
+  // Hero trace click -> load exact agent + scenario in simulator and scroll
+  document.querySelectorAll("[data-jump-agent]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const agent = btn.getAttribute("data-jump-agent");
+      const scenario = btn.getAttribute("data-jump-scenario");
+      if (agent && AGENT_NATIVE_TOOL[agent]) currentAgent = agent;
+      if (scenario && PRESET_SCENARIOS[scenario]) {
+        customScenario = null;
+        currentScenarioKey = scenario;
+      }
+      syncAgentTabs();
+      syncScenarioButtons();
+      renderSimulator();
+      const simEl = document.getElementById("simulator");
+      if (simEl) simEl.scrollIntoView({ behavior: "smooth", block: "start" });
     });
   });
 
@@ -773,7 +838,7 @@ AfterTool:
     const evaluated = evaluateCustomCommand(customInput.value);
     if (!evaluated) return;
     customScenario = evaluated;
-    document.querySelectorAll("[data-scenario]").forEach((b) => b.classList.remove("is-active"));
+    syncScenarioButtons();
     renderSimulator();
   }
   if (customRunBtn) customRunBtn.addEventListener("click", triggerCustomEval);
@@ -786,15 +851,29 @@ AfterTool:
     });
   }
 
-  // 5-Format Switcher
+  // 5-Format Switcher with line numbers
   const formatCodeEl = document.getElementById("format-code");
   const formatFilenameEl = document.getElementById("format-filename");
+  const formatNoteEl = document.getElementById("format-note");
+  const formatInitEl = document.getElementById("format-init");
+
+  function renderNumberedLines(html) {
+    return html
+      .split("\n")
+      .map((line) => `<span class="code-line">${line || " "}</span>`)
+      .join("");
+  }
+
   function renderFormat(fmt) {
     const lang = FORMAT_CONFIGS[fmt] ? fmt : "ts";
     const entry = FORMAT_CONFIGS[lang];
     formatFilenameEl.textContent = entry.filename;
-    formatCodeEl.innerHTML = highlightCode(entry.code, lang);
+    if (formatNoteEl) formatNoteEl.textContent = entry.note;
+    if (formatInitEl) formatInitEl.textContent = entry.init;
+    formatCodeEl.innerHTML = renderNumberedLines(highlightCode(entry.code, lang));
+    formatCodeEl.dataset.rawCode = entry.code;
   }
+
   document.querySelectorAll("[data-format]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const fmt = btn.getAttribute("data-format") || "ts";
@@ -806,7 +885,7 @@ AfterTool:
     });
   });
 
-  // Recipe Gallery
+  // Recipe Gallery with per-recipe Copy buttons
   const recipeGrid = document.getElementById("recipe-grid");
   function renderRecipes(filter) {
     const items = filter === "all" ? RECIPES : RECIPES.filter((r) => r.phase === filter);
@@ -815,10 +894,13 @@ AfterTool:
       const card = document.createElement("article");
       card.className = "recipe-card";
       card.innerHTML = `
-        <div>
+        <div class="recipe-body">
           <div class="recipe-top">
             <h3 class="recipe-title">${escapeHtml(r.title)}</h3>
-            <span class="badge ${r.badgeClass}">${escapeHtml(r.phase)}</span>
+            <div class="recipe-top-right">
+              <span class="badge ${r.badgeClass}">${escapeHtml(r.phase)}</span>
+              <button type="button" class="recipe-copy-btn" data-recipe-id="${escapeHtml(r.id)}" aria-label="Copy ${escapeHtml(r.title)} rule">Copy</button>
+            </div>
           </div>
           <p class="recipe-desc">${escapeHtml(r.desc)}</p>
         </div>
@@ -828,7 +910,17 @@ AfterTool:
       `;
       recipeGrid.appendChild(card);
     });
+
+    recipeGrid.querySelectorAll(".recipe-copy-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const id = btn.getAttribute("data-recipe-id");
+        const recipe = RECIPES.find((item) => item.id === id);
+        if (!recipe) return;
+        await copyWithFeedback(btn, recipe.code);
+      });
+    });
   }
+
   document.querySelectorAll("[data-recipe-filter]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const filter = btn.getAttribute("data-recipe-filter") || "all";
@@ -872,22 +964,30 @@ AfterTool:
     });
   });
 
-  // Copy buttons
+  // Copy helper
+  async function copyWithFeedback(btn, text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      const touchSpan = btn.querySelector(".touch-target");
+      const prevLabel = btn.textContent.trim();
+      btn.textContent = "Copied";
+      if (touchSpan) btn.prepend(touchSpan);
+      setTimeout(() => {
+        btn.textContent = prevLabel;
+        if (touchSpan) btn.prepend(touchSpan);
+      }, 1500);
+    } catch {
+      // Clipboard API unavailable
+    }
+  }
+
   document.querySelectorAll("[data-copy-target]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const targetId = btn.getAttribute("data-copy-target");
       const target = targetId ? document.getElementById(targetId) : null;
       if (!target) return;
-      try {
-        await navigator.clipboard.writeText(target.textContent || "");
-        const prev = btn.textContent;
-        btn.textContent = "Copied";
-        setTimeout(() => {
-          btn.textContent = prev;
-        }, 1600);
-      } catch {
-        // Fallback if clipboard API unavailable
-      }
+      const raw = target.dataset.rawCode || target.textContent || "";
+      await copyWithFeedback(btn, raw);
     });
   });
 
@@ -997,7 +1097,8 @@ AfterTool:
       const s = m[0];
       if (s[0] === "'" || s[0] === '"') {
         if (s.includes("${{")) {
-          return s.replace(/\$\{\{[^}]+\}\}/g, (tpl) => `\u0000${tpl}\u0000`)
+          return s
+            .replace(/\$\{\{[^}]+\}\}/g, (tpl) => `\u0000${tpl}\u0000`)
             .split("\u0000")
             .map((part) => (part.startsWith("${{") ? tok("kw", part) : tok("str", part)))
             .join("");
